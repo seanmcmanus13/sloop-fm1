@@ -34,6 +34,19 @@ jobs:
           sh build.sh 2>&1 | tee build.log
           sha256sum build/felucca.fwsc | tee -a build.log
         shell: bash
+      - name: Processor cost next to SLOOP 2.8.5 (the main branch, same compiler)
+        continue-on-error: true
+        run: |
+          export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/fw-AC79_AIoT_SDK"
+          git fetch --quiet --depth 1 origin main
+          git worktree add --quiet --detach "$RUNNER_TEMP/sloop" FETCH_HEAD
+          (cd "$RUNNER_TEMP/sloop" && sh build.sh) > "$RUNNER_TEMP/sloop.log" 2>&1 || { tail -30 "$RUNNER_TEMP/sloop.log"; exit 1; }
+          cp "$RUNNER_TEMP/sloop/build/felucca.dis" build/sloop.dis
+          { echo "== SLOOP 2.8.5"
+            BUDGET_UPDATE=1 python3 tests/target_budget.py build/sloop.dis "$RUNNER_TEMP/sloop-cost.txt"
+            echo "== SPOOL, with SLOOP 2.8.5's costs as the limits"
+            python3 tests/target_budget.py build/felucca.dis "$RUNNER_TEMP/sloop-cost.txt" || true
+          } 2>&1 | tee build/cost.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,6 +54,8 @@ jobs:
           path: |
             build/felucca.fwsc
             build/*.map
+            build/*.dis
+            build/cost.txt
             build.log
       - name: Tests
         run: |
