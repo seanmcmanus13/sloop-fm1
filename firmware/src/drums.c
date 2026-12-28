@@ -414,11 +414,12 @@ static inline void drums_mix(int32_t *ml, int32_t *mr, int32_t *rev, int32_t *dl
     }
     for (k = 0; k < NDRUM; k++) {               /* synthesised voices: render, then as below */
         voice_t *v = &drums.v[k];
-        uint32_t m = n < CTL ? n : CTL, l = lane_of_note(v->note), ln = 1u << l;   /* (the mix runs in blocks of CTL) */
-        int32_t send = drum_norev & ln ? 0 : srev, dsend = drum_noecho & ln ? 0 : sdly;   /* (DRUMS > SENDS) */
-        int32_t lv = lane_lvl(l, lvl), vl = lane_pan(gl, drum_pan[l]), vr = lane_pan(gr, -drum_pan[l]);
+        uint32_t m = n < CTL ? n : CTL;             /* (the mix runs in blocks of CTL) */
         if (!v->active || !drums.synth[k])
             continue;
+        uint32_t l = lane_of_note(v->note);         /* (nothing worked out for a silent voice) */
+        int32_t send = drum_norev >> l & 1 ? 0 : srev, dsend = drum_noecho >> l & 1 ? 0 : sdly;   /* (DRUMS > SENDS) */
+        int32_t lv = lane_lvl(l, lvl), vl = lane_pan(gl, drum_pan[l]), vr = lane_pan(gr, -drum_pan[l]);
         if (!ds_render(&drums.ds[k], ds_buf, m))
             v->active = 0;
         for (i = 0; i < m; i++) {
@@ -446,15 +447,13 @@ static inline void drums_mix(int32_t *ml, int32_t *mr, int32_t *rev, int32_t *dl
     for (k = 0; k < NDRUM; k++) {
         voice_t *v = &drums.v[k];
         const smp_zone_t *z;
-        if (drums.synth[k])
+        if (drums.synth[k] || !v->active)
             continue;
         z = drum_zone_of(v);
         uint32_t frac = v->ph[1], stepq = (uint32_t)v->s[5];   /* Q16 source samples per output (drum_on) */
         uint32_t l = lane_of_note(v->note);
         int32_t g, send = drum_norev >> l & 1 ? 0 : srev, dsend = drum_noecho >> l & 1 ? 0 : sdly;
         int32_t vl = lane_pan(gl, drum_pan[l]), vr = lane_pan(gr, -drum_pan[l]);
-        if (!v->active)
-            continue;
         g = mulq15(lane_lvl(l, lvl), v->vel * 258);
         g += g * 3 >> 2;                           /* x1.75 (+5 dB): as loud as the synthesised kits */
         for (i = 0; i < n; i++) {

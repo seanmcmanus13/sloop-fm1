@@ -238,7 +238,7 @@ More, on MIDI, USB audio and recording: [GUIDE.md](GUIDE.md#25-backup-rescue-goi
 | Effects on the mix | 27 punch-in effects, tape echo, three rooms, DUST, DUCK, DJ filter, GLUE, WIDTH, TEXTURE, limiter |
 | Audio | 44.1 kHz, fixed point, on both of the FM-1's cores; USB audio at 44.1 or 48 kHz |
 | MIDI | USB in and out, 3.5 mm TRS in, clock in and out, MIDI learn |
-| Room on the FM-1 | 574,900 of 581,564 bytes of program storage used |
+| Room on the FM-1 | about 575,000 of 581,564 bytes of program storage used |
 
 ## Documentation
 
