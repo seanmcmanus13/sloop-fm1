@@ -8,7 +8,7 @@ The new parts do three things. They make the effects playable: an echo that bend
 
 Everything SLOOP does is still here and works the same way, so [SLOOP.md](SLOOP.md) and [GUIDE.md](GUIDE.md) still apply. This page covers only what is new.
 
-> **Status: not yet run on an FM-1.** It builds for the device and is tested on computers only. A first run on hardware is still to come. Save a backup before you install it.
+> **Status: runs on an FM-1.** It has been installed on one FM-1 and works there. The rest of its testing is on computers. Save a backup before you install it.
 
 > **Nothing changes until you turn it on.** With every new setting where it starts, SPOOL's sound is identical to SLOOP 2.8.5, sample for sample. The one exception is the metronome, which is about half as loud (GLO → DRUMS → CLICK).
 
