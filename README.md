@@ -134,31 +134,35 @@ It has been run on macOS only, and needs a C compiler and Python 3 with Pillow (
 
 ## Install
 
-> Custom firmware is installed at your own risk. No warranty. SPOOL has not yet run on an FM-1.
+> **Install at your own risk.** SPOOL is unofficial, experimental firmware and has not run on a real FM-1 yet. It could stop your FM-1 from working, erase what is saved on it or affect its warranty. There is no warranty. If you install it, you accept full responsibility for whatever happens.
 
-**1. Back up.** Connect the FM-1 by USB, open the web editor of the firmware it runs now, and save a backup.
+**Open the [SPOOL install page](https://seanmcmanus13.github.io/spool/)** in Chrome or Edge on a computer. It walks you through these steps:
 
-**2. Get the package, `felucca.fwsc`.** There is no SPOOL release yet. Either take it from the latest successful **Build SPOOL** run under this repository's [Actions](https://github.com/seanmcmanus13/sloop-fm1/actions) tab (the file `spool-fm1`, signed in to GitHub), or [build it yourself](BUILDING.md).
+1. **Back up.** If the FM-1 runs SLOOP or SPOOL now, open the [editor](https://seanmcmanus13.github.io/spool/webapp/editor/), press **Connect**, then **Song & sections → Save a backup**. For any other firmware, use its own editor.
+2. **Connect** the FM-1 straight to the computer with a USB **data** cable, no hub, and close every other app and tab that uses MIDI.
+3. **Press INSTALL**, allow MIDI, and leave the cable in until the page says *Done*.
+4. **Check it.** The FM-1 restarts on the SPOOL logo. Unplug it and plug it back in once, so the computer finds its USB audio input.
 
-**3. Install it** with a USB **data** cable plugged straight in, no hub, and every other MIDI app closed.
+Your sections, presets, samples and settings from SLOOP 2.8.5 load as they are.
 
-From a terminal:
+<details>
+<summary>Install your own build instead</summary>
+
+[Build the package](BUILDING.md), or take it from a **Build SPOOL** run under this repository's [Actions](https://github.com/seanmcmanus13/spool/actions) tab (the file `spool-fm1`, signed in to GitHub). Then, from a terminal:
 
 ```sh
 pip3 install mido python-rtmidi
 python3 tools/fm1_install.py felucca.fwsc
 ```
 
-Or from Chrome or Edge, with a local copy of the installer page:
+Or make a local copy of the install page and open **http://localhost:8766/webapp/installer/**:
 
 ```sh
 python3 web/make_site.py felucca.fwsc 1.0 build/site
 python3 -m http.server 8766 --bind 127.0.0.1 --directory build/site
 ```
 
-and open **http://localhost:8766/webapp/installer/**. SLOOP's own online installer installs SLOOP, not SPOOL.
-
-**4. Wait** for *done*. The FM-1 restarts on the SPOOL logo. Unplug it and plug it back in once, so the computer finds its USB audio input. Your sections, presets, samples and settings from SLOOP 2.8.5 load as they are.
+</details>
 
 **If something goes wrong**
 
@@ -168,7 +172,7 @@ and open **http://localhost:8766/webapp/installer/**. SLOOP's own online install
 
 **Going back**
 
-- **To SLOOP 2.8.5:** install its package, [docs/firmware/sloop-2.8.5.fwsc](docs/firmware/sloop-2.8.5.fwsc), the same way. It opens sections A–D and does not see E–H, so copy what you need into A–D first.
+- **To SLOOP 2.8.5:** use [SLOOP's own install page](https://isod89.github.io/sloop-fm1/). It opens sections A–D and does not see E–H, so copy what you need into A–D first.
 - **To the official firmware:** see [SLOOP's guide](GUIDE.md#going-back-to-the-official-firmware).
 
 ## Your first beat in 60 seconds

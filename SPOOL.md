@@ -117,20 +117,22 @@ These settings are only starting points. Change them by ear.
 
 ## Before you install: back up
 
-1. Connect the FM-1 by USB and open **the web editor for the firmware it runs now**, in Chrome or Edge.
-2. Projects → **Backup**. Keep the file somewhere safe. It holds your loop, sections, presets, kits and samples.
+1. Connect the FM-1 by USB and open an editor in Chrome or Edge: [SPOOL's](https://seanmcmanus13.github.io/spool/webapp/editor/) if it runs SLOOP or SPOOL now, otherwise the one made for its firmware.
+2. In SPOOL's editor: **Connect**, then **Song & sections**, then **Save a backup**. Keep the file somewhere safe. It holds your loop, sections, presets, kits and samples.
 
 ## Install
 
-1. Get `felucca.fwsc`, either a release or your own build ([BUILDING.md](BUILDING.md)).
-2. In a terminal, in this folder:
+1. Open the **[SPOOL install page](https://seanmcmanus13.github.io/spool/)** in Chrome or Edge on a computer.
+2. Plug the FM-1 straight in with a USB data cable, and close every other app and tab that uses MIDI.
+3. Press **INSTALL** and allow MIDI.
+4. Wait for *Done*. The FM-1 restarts on the SPOOL logo. Don't unplug it before that.
+
+To install your own build ([BUILDING.md](BUILDING.md)) from a terminal, in this folder:
 
 ```
 pip3 install mido python-rtmidi
 python3 tools/fm1_install.py build/felucca.fwsc
 ```
-
-3. Wait for *done*. The FM-1 restarts on the SPOOL logo. Don't unplug it before that.
 
 Your sections, presets, samples and settings from SLOOP 2.8.5 load as they are.
 
