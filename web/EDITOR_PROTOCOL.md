@@ -191,7 +191,8 @@ CH3, OTHER for GLO > MIDI; SRC, LEVEL, TONE, MOVE, RATE, WHEN, DUCK for GLO > TE
 G_COUNT 45 (2.7 and 2.8 go on to 50). **SPOOL 1.0** adds 22 more, G_COUNT 72: 50..53 TAPE, TOREV, THROW, MUTE (FX > DUB);
 54..57 ROOM, LOW, DIRT, MIC (FX > CHURCH); 58, 59 AIR, WIDTH; 60 CLICK (the metronome's level, a setting of the FM-1);
 61..64 LATE1..3, HUMAN (GLO > FEEL); 65, 66 GLUE, MORPH (FX > SPACE); 67 TEMPR (GLO > TUNING); 68..71 SLOT, BARS, AS, BOUNC
-(SAVE > BOUNCE, not kept in a project, and BOUNC acts only from the FM-1's own knob). P_COUNT stays 71; the INSERT's
+(SAVE > BOUNCE, not kept in a project, and BOUNC acts only from the FM-1's own knob). **SPOOL 1.1** adds 6, G_COUNT 78:
+72..74 EQ LO, EQ MID, EQ HI (before the echo, -64..63), 75 WARBL, 76 AGE, 77 HEAR (0 BOTH, 1 DRY, 2 ECHO; all FX > ECHO). P_COUNT stays 71; the INSERT's
 TYPE goes on to 12 (9 SUB, 10 DRONE, 11 SMASH, 12 TAPE). At their defaults all of them are off. An editor reads both from `INFO` and maps a patch file by its own count (61 or 71 values; `pCount`,
 `pE0` in the file). User preset records of 61 values load with the new parameters at their defaults. Backup object
 10 holds the MIDI LEARN map and the GLO > MIDI settings (40 bytes; listed only when not the default).

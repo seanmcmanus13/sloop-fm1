@@ -201,17 +201,17 @@ static uint32_t delay_samples(void)
 
 /* the delay with a low-passed feedback (in the middle) into dly_out; TAPE (G_DTAPE): as a tape loop (space.c) */
 #include "space.c"
-static void dly_bus(const int32_t *in, uint32_t n)
+static void dly_run(const int32_t *in, uint32_t n)
 {
     uint32_t i, dl = delay_samples();
     int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240, dmix = song.g[G_DMIX] * 258;
     if (thr_dly && fb < 89 * 230)                       /* ECHO THROW: FDBK at least 70 %, gliding with it (2.6) */
         fb += ((89 * 230 - fb) * thr_dly) >> 15;
-    if (song.g[G_DTAPE] | tape.k) {
-        if (!tape.k)                                    /* (from the clean delay: its read head) */
+    if (song.g[G_DTAPE] | song.g[G_DWARB] | song.g[G_DAGE] | tape_on()) {
+        if (!tape_on())                                 /* (from the clean delay: its read head) */
             tape.rd = tape.r1 = (int32_t)(dl << 12), tape.hp = 0;
         dly_tape(in, n, dl, fb, col, dmix);
-        if (!tape.k && !song.g[G_DTAPE] && tape.rd != (int32_t)(dl << 12))
+        if (!(tape_on() | song.g[G_DTAPE] | song.g[G_DWARB] | song.g[G_DAGE]) && tape.rd != (int32_t)(dl << 12))
             tape.k = 1;                                 /* (off: once the head is back in its place) */
         return;
     }
@@ -222,6 +222,11 @@ static void dly_bus(const int32_t *in, uint32_t n)
         fx.dly_w++;
         dly_out[i] = mulq15(x << 1, dmix);
     }
+}
+static void dly_bus(const int32_t *in, uint32_t n)      /* its EQ, the echo, HEAR (space.c) */
+{
+    dly_run(dly_eq(in, n), n);
+    dly_hear(n);
 }
 
 #define HALF0(v) ((v) >= 0 ? (v) >> 1 : -(-(v) >> 1))   /* v / 2 towards zero */
@@ -375,7 +380,8 @@ static int32_t mute_next(int32_t a, int32_t to)
 }
 static int32_t gain_next(track_t *t)                    /* the track's mute gain at the end of this block */
 {
-    t->att = mute_next(t->att, trk_silent(t) ? 32767 : 0);
+    int echo = song.g[G_DOUT] == 2 && (is_drum(t) ? song.g[G_DRDLY] : t->p[P_DLY]);     /* FX > ECHO > HEAR = ECHO: as a DUB cut */
+    t->att = mute_next(t->att, echo || trk_silent(t) ? 32767 : 0);
     t->att_s = mute_next(t->att_s, trk_shut(t) ? 32767 : 0);   /* (FX > DUB > MUTE = DUB: a MUTE leaves the sends) */
     return 32767 - t->att;
 }

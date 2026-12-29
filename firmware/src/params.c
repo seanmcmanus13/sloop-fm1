@@ -18,6 +18,7 @@ static const char *const N_TXRATE[] = {"1BAR", "2BAR", "4BAR", "8BAR", "16BAR"};
 static const char *const N_TXWHEN[] = {"PLAY", "ALWAYS"};
 static const char *const N_THROW[] = {"ALL", "TRACK"};      /* FX > DUB, FX > CHURCH (space.c) */
 static const char *const N_DCUT[] = {"CUT", "DUB"};
+static const char *const N_DOUT[] = {"BOTH", "DRY", "ECHO"};
 static const char *const N_RTYPE[] = {"HALL", "CHRCH", "SPRNG"};
 static const char *const N_MORPH[] = {"OFF", "1BAR", "2BAR", "4BAR", "8BAR", "16BAR", "32BAR"};   /* FX > SPACE */
 static const char *const N_TEMPER[] = {"EQUAL", "PURE", "LOOSE"};   /* GLO > TUNING */
@@ -39,7 +40,7 @@ static uint32_t esync_idx(int32_t v) { return (uint32_t)(v & 127) * ESYNC_N >> 7
 static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "SUB",
                                       "DRONE", "SMASH", "TAPE"};
 /* DRONE's TUNE: how its four strings are tuned, on the key's root (fx.c DR_T); NOTE: they follow the last note played */
-static const char *const N_DRTUNE[] = {"ROOT", "5TH", "4TH", "MINOR", "MAJOR", "2ND", "7TH", "NOTE"};
+static const char *const N_DRTUNE[] = {"ROOT", "5TH", "4TH", "MINOR", "MAJOR", "2ND", "7TH", "NOTE", 0};
 /* CRUSH: BITS 1..16 and RATE (the held sample's rate) over the range in 16 even parts (0-terminated) */
 static const char *const N_IBITS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
                                       "16", 0};
@@ -144,7 +145,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_IA] = PD("INS A", F_PCT, 0, 127, 64),
     [P_IB] = PD("INS B", F_PCT, 0, 127, 96),
     [P_IC] = PD("INS C", F_PCT, 0, 127, 96),
-    [P_IMIX] = PD("MIX", F_PCT, 0, 127, 127),
+    [P_IMIX] = PD("INMIX", F_PCT, 0, 127, 127),
     [P_FTYPE] = PE("TYPE", N_FTYPE, 0),           /* ANALOG's filter, LP = as before (eng_analog.c) */
     [P_ESYNC] = PE("ESYNC", N_ONOFF, 0),          /* OFF = ATK DEC REL in ms, as before (voice.c) */
     [P_LSYNC] = PE("SYNC", N_LSYNC, 0),           /* LFO 2: OFF = RATE, as before */
@@ -224,7 +225,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_RMIC] = PD("MIC", F_PCT, 0, 127, 90),
     [G_AIR] = PD("AIR", F_PCT, 0, 127, 0),
     [G_WIDTH] = PD("WIDTH", F_BIPCT, -64, 63, 0),
-    [G_CLICK] = PD("CLICK", F_INT, 0, 31, CLICK_DEF),   /* GLO > DRUMS */
+    [G_CLICK] = PD("LEVEL", F_INT, 0, 31, CLICK_DEF),   /* GLO > TIME, after CLICK: the metronome's */
     [G_LATE1] = PD("LATE1", F_INT, -8, 7, 0),     /* GLO > FEEL: a part early (left) or late, 1/128 beats (seq.c feel) */
     [G_LATE2] = PD("LATE2", F_INT, -8, 7, 0),
     [G_LATE3] = PD("LATE3", F_INT, -8, 7, 0),
@@ -236,6 +237,12 @@ static const param_desc_t GP[G_COUNT] = {
     [G_BBARS] = PE("BARS", N_BBARS, 1),
     [G_BAS] = PE("AS", N_BAS, 0),
     [G_BGO] = PE("BOUNC", N_GO, 0),
+    [G_EQLO] = PD("EQ LO", F_BIPCT, -64, 63, 0),    /* FX > ECHO (SPOOL 1.1) */
+    [G_EQMID] = PD("EQ MID", F_BIPCT, -64, 63, 0),
+    [G_EQHI] = PD("EQ HI", F_BIPCT, -64, 63, 0),
+    [G_DWARB] = PD("WARBL", F_PCT, 0, 127, 0),
+    [G_DAGE] = PD("AGE", F_PCT, 0, 127, 0),
+    [G_DOUT] = PE("HEAR", N_DOUT, 0),
 };
 
 static const param_desc_t DRUM_KIT_DESC = PE("KIT", DRUM_KIT_NAMES, 0);
@@ -428,7 +435,12 @@ typedef struct {
     uint8_t fam, scope, graph;
     uint8_t id[4];               /* param ids; 0xFF = empty slot */
     uint8_t more;                /* 1: not shown with the menu's PAGES MAIN (never a family's first page) */
+    uint8_t grp;                 /* SPOOL 1.1: PG_*, the pages of a group are rows of one screen; 0: a screen of its own */
 } page_t;
+enum { PG_NONE, PG_TRACK, PG_ECHO, PG_ROOM, PG_SOUND, PG_TIME, PG_MIX, PG_SETUP, PG_ARP };
+static const char *const N_PG[] = {"", "TRACK", "ECHO", "ROOM", "SOUND", "TIME", "MIX", "SETUP", "ARP"};
+#define PT(p) (0x80 | (p))       /* on a SC_GLOBAL page: the selected track's own (the drums: their send, page_id) */
+_Static_assert(P_COUNT < 127 && G_COUNT < 127, "PT: seven bits");
 
 static const page_t PAGES[] = {
     {"ENV", FAM_ENV, SC_TRACK, GR_ADSR, {P_ATK, P_DEC, P_SUS, P_REL}},
@@ -437,47 +449,49 @@ static const page_t PAGES[] = {
     {"LFO", FAM_LFO, SC_TRACK, GR_LFO, {P_LRATE, P_LWAVE, P_LPHASE, P_LFADE}},
     {"LFO 2", FAM_LFO, SC_TRACK, GR_LFO, {P_LSYNC, P_LTRIG, P_LPOL, 0xFF}, 1},   /* 2.6 (Felucca 1.4): SYNC TRIG POL */
     {"LFO DEST", FAM_LFO, SC_TRACK, GR_NONE, {P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP}, 1},
-    {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
-    {"FILTER", FAM_FX, SC_TRACK, GR_NONE, {P_TFLT, 0xFF, 0xFF, 0xFF}},   /* the track's filter (drum track too) */
-    {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},   /* drum track too */
-    {"INSERT", FAM_FX, SC_TRACK, GR_INS, {P_ITYPE, P_IA, P_IB, P_IC}},   /* 2.6 (Felucca 1.5): the track's INSERT (fx.c), */
-    {"INSERT 2", FAM_FX, SC_TRACK, GR_INS, {P_IMIX, 0xFF, 0xFF, 0xFF}, 1},  /* .. its dry / wet; the drum track too */
-    {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},
-    {"DUB", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTAPE, G_DREV, G_THROW, G_DCUT}},   /* the echo as tape, into the reverb; the */
-    {"REV/CHO", FAM_FX, SC_GLOBAL, GR_NONE, {G_RSIZE, G_RDAMP, G_CRATE, G_CDEPTH}},   /* THROWs' reach; what MUTE cuts */
-    {"CHURCH", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RLOW, G_RDIRT, G_RMIC}},   /* the reverb as a church played into */
-    {"SPACE", FAM_FX, SC_GLOBAL, GR_NONE, {G_AIR, G_WIDTH, G_GLUE, G_MORPH}},   /* the whole mix; how sections change */
+    /* SPOOL 1.1: FX, EDIT, ARP and GLO in groups: the pages of a group share one screen, a row each (ui_draw.c draw_rows);
+     * SELECT walks the rows, the button goes on to the next group. A group holds what is used together, its first knob
+     * what the rest of it needs (ECHO, ROOM: how much the selected track sends; PT) */
+    {"FX", FAM_FX, SC_TRACK, GR_NONE, {P_DIST, P_CHOR, P_DLY, P_REV}, 0, PG_TRACK},
+    {"INSERT", FAM_FX, SC_TRACK, GR_INS, {P_ITYPE, P_IA, P_IB, P_IC}, 0, PG_TRACK},   /* 2.6 (Felucca 1.5): the track's INSERT (fx.c) */
+    {"FILTER", FAM_FX, SC_TRACK, GR_NONE, {P_TFLT, P_IMIX, 0xFF, 0xFF}, 0, PG_TRACK}, /* the track's filter; the INSERT's dry / wet */
+    {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}, 0, PG_TRACK},   /* (its own screen: the pattern) */
+    {"ECHO", FAM_FX, SC_GLOBAL, GR_NONE, {PT(P_DLY), G_DTIME, G_DFDBK, G_DMIX}, 0, PG_ECHO},
+    {"TAPE", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTAPE, G_DWARB, G_DAGE, G_DCOLOR}, 0, PG_ECHO},   /* the echo as tape */
+    {"ECHO EQ", FAM_FX, SC_GLOBAL, GR_NONE, {G_EQLO, G_EQMID, G_EQHI, G_DOUT}, 0, PG_ECHO},   /* what goes in; what is heard */
+    {"DUB", FAM_FX, SC_GLOBAL, GR_NONE, {G_DREV, G_THROW, G_DCUT, 0xFF}, 0, PG_ECHO},  /* into the reverb; the THROWs' reach; MUTE */
+    {"ROOM", FAM_FX, SC_GLOBAL, GR_NONE, {PT(P_REV), G_RTYPE, G_RSIZE, G_RDAMP}, 0, PG_ROOM},
+    {"CHURCH", FAM_FX, SC_GLOBAL, GR_NONE, {G_RLOW, G_RDIRT, G_RMIC, G_AIR}, 0, PG_ROOM},   /* a church played into; who stands back */
+    {"SPACE", FAM_FX, SC_GLOBAL, GR_NONE, {G_WIDTH, G_GLUE, G_MORPH, 0xFF}, 0, PG_ROOM},   /* the whole mix; how sections change */
+    {"CHORUS", FAM_FX, SC_GLOBAL, GR_NONE, {PT(P_CHOR), G_CRATE, G_CDEPTH, 0xFF}, 0, PG_ROOM},
     {"SEL", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_QUANT, P_CHORD}},
     {"SEL 2", FAM_SCL, SC_TRACK, GR_SCALE, {P_TRANS, P_STRUM, P_VLEAD, 0xFF}},   /* (2.4: the chords played) */
-    {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
-    {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
+    {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}, 0, PG_SOUND},
+    {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}, 0, PG_SOUND},
+    {"VOICE", FAM_EDIT, SC_TRACK, GR_NONE, {P_VOICE, P_GLIDE, P_GLMODE, P_PRIO}, 0, PG_SOUND},
+    {"VOICE 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_ALLOC, P_DETUNE, P_PAN, P_MUTE}, 1, PG_SOUND},
     {"PATCH", FAM_EDIT, SC_ENGINE, GR_PATCH, {0xFF, 0xFF, 0xFF, 0xFF}},   /* FM6 only: every value of its patch (ui_studio.c) */
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_E7}},   /* ANALOG only (2.6, Felucca 1.5): TYPE CUT
                                                                           * RES KTR (page_shown) */
-    {"VOICE", FAM_EDIT, SC_TRACK, GR_NONE, {P_VOICE, P_GLIDE, P_GLMODE, P_PRIO}},
-    {"VOICE 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_ALLOC, P_DETUNE, P_PAN, P_MUTE}, 1},
-    {"GLOBAL", FAM_GLO, SC_GLOBAL, GR_NONE, {G_BPM, G_SWING, G_CLOCK, G_TUNE}},
-    {"FEEL", FAM_GLO, SC_GLOBAL, GR_NONE, {G_LATE1, G_LATE2, G_LATE3, G_HUMAN}},   /* (the drums: DRUMS > FEEL) */
-    {"TUNING", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TUNE, G_TEMPER, 0xFF, 0xFF}, 1},
-    {"MASTER", FAM_GLO, SC_GLOBAL, GR_NONE, {G_DUST, G_DUCK, G_FILT, G_ROLL}},
-    {"SYSTEM", FAM_GLO, SC_GLOBAL, GR_NONE, {G_MIDI, G_SYNC, G_ROUTE, G_INFO}, 1},
-    {"DRUMS", FAM_GLO, SC_GLOBAL, GR_NONE, {G_CLICK, G_DRLVL, G_DRREV, G_DRDLY}},   /* the metronome and the drums (their
-                                                                          * channel: GLO > MIDI) */
-    {"MIDI", FAM_GLO, SC_GLOBAL, GR_NONE, {G_CH1, G_CH2, G_CH3, G_DRCH}},   /* 2.6: each track's channel, the drums' too */
-    {"MIDI 2", FAM_GLO, SC_GLOBAL, GR_NONE, {G_ROUTE, G_CHOTH, G_MIDI, G_BEND}, 1},   /* 2.6: IN, OTHER, OUT, BEND: every MIDI
-                                                                           * setting in these two pages (IN and OUT on
-                                                                           * SYSTEM too, the drums' channel on DRUMS) */
-    {"MIDI 3", FAM_GLO, SC_GLOBAL, GR_NONE, {G_FXCH, G_DRMAP, G_RMCH, G_CLKOUT}, 1},   /* 2.7: the punch-in FX over MIDI */
-    {"TEXTURE", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TXSRC, G_TXLVL, G_TXTONE, G_TXMOVE}},   /* 2.6: the bed under the mix */
-    {"TEXTURE 2", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TXRATE, G_TXWHEN, G_TXDUCK, 0xFF}, 1},
+    {"GLOBAL", FAM_GLO, SC_GLOBAL, GR_NONE, {G_BPM, G_SWING, G_CLOCK, G_CLICK}, 0, PG_TIME},   /* .. the metronome, its LEVEL */
+    {"FEEL", FAM_GLO, SC_GLOBAL, GR_NONE, {G_LATE1, G_LATE2, G_LATE3, G_HUMAN}, 0, PG_TIME},   /* (the drums: DRUMS > FEEL) */
+    {"TUNING", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TUNE, G_TEMPER, G_ROLL, 0xFF}, 0, PG_TIME},
+    {"MASTER", FAM_GLO, SC_GLOBAL, GR_NONE, {G_FILT, G_DUST, G_DUCK, 0xFF}, 0, PG_MIX},   /* (the knobs as with FX held) */
+    {"DRUMS", FAM_GLO, SC_GLOBAL, GR_NONE, {G_DRLVL, G_DRREV, G_DRDLY, 0xFF}, 0, PG_MIX},   /* (their channel: GLO > MIDI) */
+    {"TEXTURE", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TXSRC, G_TXLVL, G_TXTONE, G_TXMOVE}, 0, PG_MIX},   /* 2.6: the bed under the mix */
+    {"TEXTURE 2", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TXRATE, G_TXWHEN, G_TXDUCK, 0xFF}, 1, PG_MIX},
+    {"MIDI", FAM_GLO, SC_GLOBAL, GR_NONE, {G_CH1, G_CH2, G_CH3, G_DRCH}, 0, PG_SETUP},   /* 2.6: each track's channel, the drums' too */
+    {"MIDI 2", FAM_GLO, SC_GLOBAL, GR_NONE, {G_ROUTE, G_CHOTH, G_MIDI, G_BEND}, 1, PG_SETUP},   /* 2.6: IN, OTHER, OUT, BEND */
+    {"MIDI 3", FAM_GLO, SC_GLOBAL, GR_NONE, {G_FXCH, G_DRMAP, G_RMCH, G_CLKOUT}, 1, PG_SETUP},   /* 2.7: the punch-in FX over MIDI */
+    {"SYSTEM", FAM_GLO, SC_GLOBAL, GR_NONE, {G_SYNC, G_INFO, 0xFF, 0xFF}, 1, PG_SETUP},
     {"PRESETS", FAM_SAVE, SC_GLOBAL, GR_BROWSE, {0xFF, 0xFF, 0xFF, 0xFF}},   /* browser: PRESETS knob / KNOB 1 */
     {"USER", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}, 1},       /* user presets: SLOT LOAD ERASE SAVE */
     {"SECTION", FAM_SAVE, SC_GLOBAL, GR_SLOTS, {G_SLOT, 0xFF, G_LOAD, G_SAVE}},   /* ("PROJECT" before 2.7) */   /* (KNOB 2: ERASE, 2.6: ui_input.c) */
     {"BOUNCE", FAM_SAVE, SC_GLOBAL, GR_NONE, {G_BSLOT, G_BBARS, G_BAS, G_BGO}},   /* the loop into a sample slot */
     {"TOOLS", FAM_SAVE, SC_GLOBAL, GR_NONE, {G_CLRSEQ, G_INITSND, 0xFF, G_NEWPRJ}},
-    {"ARP", FAM_ARP, SC_TRACK, GR_NONE, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},   /* (2.7.2: its values large, as ARP 2:
+    {"ARP", FAM_ARP, SC_TRACK, GR_NONE, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}, 0, PG_ARP},   /* (2.7.2: its values large, as ARP 2:
                                                        * GR_ARP was never drawn, the middle stayed empty) */
-    {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}, 1},
+    {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}, 1, PG_ARP},
     {"NOTES", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},   /* (2.7.2: the NOTES editor; "STEP" before) */
     {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SSWING, P_SGATE}},
     {"SONG", FAM_SEQ, SC_SONG, GR_NONE, {0xFF, 0xFF, 0xFF, 0xFF}},
@@ -508,12 +522,28 @@ static int page_shown(const page_t *pg)
         return !is_drum(TSEL) && TSEL->eng_req % NENGINES == ENGI_FM6;
     if (pg->more && pages_main)
         return 0;
+    if (pg->grp == PG_TRACK && pg->id[0] == P_DIST && is_drum(TSEL))
+        return 0;                                    /* (the drums' sends: ECHO, ROOM) */
     return pg->scope != SC_TRACK || pg->id[0] != P_FTYPE || (!is_drum(TSEL) && TSEL->eng_req % NENGINES == 0u);
 }
 
-static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
+/* the parameter of a page's knob, a global one (*glob) or the selected track's; 0xFF none */
+static uint32_t page_id(const page_t *pg, uint32_t slot, int *glob)
 {
     uint32_t id = pg->id[slot];
+    *glob = pg->scope == SC_GLOBAL;
+    if (*glob && id != 0xFFu && (id & 0x80u)) {
+        id &= 0x7Fu;
+        *glob = is_drum(TSEL);
+        if (*glob)
+            id = id == P_DLY ? G_DRDLY : id == P_REV ? G_DRREV : 0xFFu;
+    }
+    return id;
+}
+static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
+{
+    int glob;
+    uint32_t id = page_id(pg, slot, &glob);
     if (id == 0xFFu || (is_drum(TSEL) && (!page_for_drum(pg) || (pg->scope == SC_GLOBAL && id == G_INITSND)))) {
         *valp = 0;
         return 0;
@@ -522,7 +552,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = 0;
         return 0;
     }
-    if (pg->scope == SC_GLOBAL) {
+    if (glob) {
         *valp = &song.g[id];
         return &GP[id];
     }

@@ -221,6 +221,41 @@ int main(void)
         proj_apply(&q, 1);
         check(!feel_on() && !song.g[G_LATE1] && !song.g[G_LATE2] && !song.g[G_LATE3], "a project saved by SLOOP 2.8.5: on the grid");
     }
+    {   /* SPOOL 1.1, FX > ECHO: the EQ, WARBL, AGE, HEAR in a project (project.c echo_put) */
+        static project_t p, q;
+        static const uint8_t ID[6] = {G_EQLO, G_EQMID, G_EQHI, G_DWARB, G_DAGE, G_DOUT};
+        uint32_t r = 7, n, bad = 0, sect = 0, old = 0;
+        for (n = 0; n < 400u; n++) {
+            int16_t v[6];
+            for (i = 0; i < 6u; i++) {
+                const param_desc_t *d = &GP[ID[i]];
+                r = r * 1664525u + 1013904223u;
+                v[i] = song.g[ID[i]] = (int16_t)(n == 0 ? d->min : n == 1u ? d->max : d->min + (int32_t)((r >> 8) % (uint32_t)(d->max - d->min + 1)));
+            }
+            proj_capture(&p);
+            for (i = 0; i < 6u; i++) song.g[ID[i]] = GP[ID[i]].def;
+            proj_apply(&p, 0);                          /* (a song's section: the mix's own settings stay) */
+            for (i = 0; i < 6u; i++) sect += song.g[ID[i]] != GP[ID[i]].def;
+            proj_apply(&p, 1);
+            for (i = 0; i < 6u; i++) bad += song.g[ID[i]] != v[i];
+            for (i = 0; i < P_E0; i++)
+                if (echo_word(i)) bad += TDRUM->p[i] != TP[i].def;
+        }
+        check(!bad && !sect, "FX > ECHO's EQ, WARBL, AGE and HEAR: every value kept in a project, left alone by a song's section");
+        q = p;
+        for (i = 0; i < 5u; i++) pt_set(&q.t[TRK_DRUM], ECHO_AT[i], 0);
+        proj_apply(&q, 1);
+        for (i = 0; i < 6u; i++) old += song.g[ID[i]] != 0;
+        q = p, pt_set(&q.t[TRK_DRUM], P_FTYPE, 3), pt_set(&q.t[TRK_DRUM], P_ESYNC, 40), pt_set(&q.t[TRK_DRUM], P_LSYNC, 0);
+        pt_set(&q.t[TRK_DRUM], P_LTRIG, 1), pt_set(&q.t[TRK_DRUM], P_LPOL, 0);
+        for (n = 0; n < 2000u; n++) {
+            proj_apply(&q, 1);
+            for (i = 0; i < 6u; i++) old += song.g[ID[i]] != 0;
+            for (i = 0; i < 5u; i++) r = r * 1664525u + 1013904223u, pt_set(&q.t[TRK_DRUM], ECHO_AT[i], (int32_t)(r >> 9 & 127u));
+        }
+        check(!old, "  a project of before (nothing there, or something else): all off");
+        for (i = 0; i < 6u; i++) song.g[ID[i]] = GP[ID[i]].def;
+    }
     printf("feel: %s\n", fails ? "FAILED" : "all ok");
     return fails != 0;
 }

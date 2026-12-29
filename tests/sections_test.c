@@ -469,7 +469,7 @@ int main(void)
         mi_set(MI_PAGES, -1);
         for (i = 0; i < NPAGES; i++) mainp += (uint32_t)page_shown(&PAGES[i]);
         for (fam = 0, ok = 1; fam < NPAGES; fam++) ok &= page_shown(&PAGES[page_first(PAGES[fam].fam)]);
-        check(ok && pages_main && mainp + 12u == all, "menu PAGES MAIN: twelve pages fewer, every button still opens one");
+        check(ok && pages_main && mainp + 10u == all, "menu PAGES MAIN: ten pages fewer, every button still opens one");
         menu_close();
         quiet_and_flush();
         pages_main = 0;
@@ -478,6 +478,39 @@ int main(void)
         mi_set(MI_PAGES, 1);
         check(ok && !pages_main, "... kept over a power-off");
     }
+    /* ---- the write waits for the echo and the room to die away, 12 s at most */
+    {
+        int16_t g[4] = {song.g[G_RTYPE], song.g[G_RSIZE], song.g[G_DTAPE], song.g[G_DFDBK]}, sp = trk[0].p[P_REV], dp = trk[0].p[P_DLY];
+        uint32_t t, n[2], pass, cut = 0;
+        for (pass = 0; pass < 2u; pass++) {
+            song.g[G_RTYPE] = pass ? 0 : 1, song.g[G_RSIZE] = pass ? 10 : GP[G_RSIZE].max, song.g[G_DTAPE] = 0, song.g[G_DFDBK] = 60;
+            trk[0].p[P_REV] = 127;
+            transport_req = 1;
+            frames(40);
+            trk_note_on(&trk[0], 60, 120);
+            frames(60);
+            sec_armed = 1, sec_armed_ms = fm1_ms;
+            song_key(4);
+            check(sec_dirty && strstr(ui.msg, "STOP TO KEEP"), "stored while it plays: it says STOP TO KEEP");
+            trk_note_off(&trk[0], 60);
+            transport_req = 2;
+            for (t = 0; t < 1200u && sec_dirty; t++) {
+                int32_t a = 0;
+                uint32_t i, e0 = fl_erases;
+                for (i = 0; i < 2u * CTL; i++)
+                    a = abs(vis_tap[i]) > a ? abs(vis_tap[i]) : a;
+                frames(1);
+                cut += fl_erases != e0 && a > 100;
+            }
+            n[pass] = t;
+            check(!sec_dirty && !strcmp(ui.msg, "SAVED, OK TO TURN OFF"), "written once it is quiet, and it says so");
+        }
+        printf("  a save %.1f s after STOP in the church, %.1f s in the hall\n", n[0] * 0.016, n[1] * 0.016);
+        check(!cut && n[0] * 16u < 14000u && n[1] < n[0], "no flash write cuts into the tail; 12 s at most");
+        song.g[G_RTYPE] = g[0], song.g[G_RSIZE] = g[1], song.g[G_DTAPE] = g[2], song.g[G_DFDBK] = g[3], trk[0].p[P_REV] = sp, trk[0].p[P_DLY] = dp;
+        frames(100);
+    }
+
     printf("%s\n", fails ? "SECTIONS TEST FAILED" : "sections test passed");
     return fails != 0;
 }

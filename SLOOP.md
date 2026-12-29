@@ -4,6 +4,8 @@
 
 **A live groovebox firmware for the M-VAVE FM-1 — for any style.** Four tracks — three synths and a drum machine with 16 sounds on the white keys — twelve synthesis engines (six-operator FM with DX7 patches, and now physical models and noise), 153 sounds, 37 drum kits (808, 909, trap, phonk, house, techno, UK garage, jungle, amapiano, reggaeton, synthwave, chiptune, ambient, jazz…), your own samples, ghost notes and ratchets, parameter locks, micro timing and fills, note repeat, one-key chords, 27 punch-in effects, a vinyl / sidechain / DJ-filter master, and a teenage-engineering-style screen that always shows what your hands can do next. No factory patterns, nothing to load: everything you hear, you play.
 
+> **On SPOOL 1.1** the pages of FX, GLO, EDIT and ARP are arranged differently: several share one screen, and the button goes from screen to screen. The settings are the same. Where each one is now: [SPOOL.md](SPOOL.md#finding-your-way-one-screen-per-job).
+
 SLOOP is free and open source (GPL-3.0), based on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita / Hügelton Instruments.
 
 > **Status:** 2.8.5, running on the FM-1. Still a beta: install at your own risk, and please report what you find (GitHub issues).

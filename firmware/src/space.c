@@ -8,56 +8,166 @@
  *
  * TAPE (G_DTAPE): the delay line as a tape loop, everything turned up together by one knob:
  *   the read head glides to a new TIME or tempo (the pitch bends, up to 3/8 faster or slower), wow (0.55 Hz) and flutter
- *   (6.3 Hz) move it, the loop loses lows (110 Hz) and highs at every turn, the recording saturates (tanh, 1.5 .. 3x,
+ *   (6.3 Hz) move it, the loop loses lows (55 Hz) and highs at every turn, the recording saturates (tanh, 1.5 .. 3x,
  *   its gain taken back for a small signal). FDBK past 2/3 goes on to 1.25: past ~88 % the echo feeds itself, held by the
- *   saturation, until FDBK comes down. Silence stays silence: the last +-3 steps are not fed back. */
+ *   saturation, until FDBK comes down or STOP: that lets it die away (TAPE_CALM), until it has, PLAY or a turn of FDBK. Feeding
+ *   itself it would come to twice a sound's level: dly_hold turns it down to about that of one. Silence stays silence: the
+ *   last +-3 steps are not fed back. */
 static struct {
     int32_t k;                                          /* TAPE now, Q8: glides (46 ms for all of it); 0: the clean delay */
     int32_t rd, r1;                                     /* the read head: its place (Q12 samples back), with the wow */
     int32_t hp;                                         /* the loop's low cut, Q8 */
     uint32_t wow, flut;                                 /* phases */
+    int32_t cap;                                        /* how far FDBK is held back after STOP, Q15 (0: not): glides */
+    int32_t env, cut;                                   /* the return's level (its mean, slow); turned down by, Q15 */
+    int16_t fb0;                                        /* FDBK at the STOP */
+    uint8_t was;                                        /* it was playing */
+    uint16_t calm;                                      /* stopped since, FDBK not touched: blocks of quiet to go, + 1 */
+    int32_t wb, ag;                                     /* WARBL and AGE now, Q8: glide */
+    int32_t dr, dt, dg, dgt;                            /* the drift and where it goes; a dropout's gain (what it takes, Q15) */
+    uint32_t rnd;
+    uint8_t rt;
 } tape;
+#define TAPE_CALM 26000                                 /* the loop's gain after STOP, Q15: ~2 dB less every time around */
+#define TAPE_QUIET 2200u                                /* 1.6 s: longer than the longest TIME */
+#define TAPE_LOUD 5600                                  /* the mean of a sound played at LEVEL 100 */
 static int32_t dly_out[CTL];                            /* the delay's return this block */
+
+/* the return no louder than a sound played, however long it feeds itself: only from FDBK 2/3 up, and until it is back */
+static __attribute__((noinline)) void dly_hold(uint32_t n)
+{
+    uint32_t i;
+    int32_t s = 0, c0 = tape.cut, to, d;
+    if (song.g[G_DFDBK] <= 80 && !c0) {
+        tape.env = 0;
+        return;
+    }
+    for (i = 0; i < n; i++)
+        s += dly_out[i] < 0 ? -dly_out[i] : dly_out[i];
+    s /= (int32_t)n;
+    tape.env += (s - tape.env) >> (s > tape.env ? 7 : 9);       /* (0.1 s up, 0.4 s down) */
+    to = song.g[G_DTAPE] && tape.env > TAPE_LOUD ? 32767 - (TAPE_LOUD << 15) / tape.env : 0;
+    d = clamp(to - c0, song.g[G_DTAPE] ? -256 : -8, 256);       /* (TAPE turned off in a runaway: back over 1.5 s) */
+    tape.cut = c0 + d;
+    if (c0 | tape.cut)
+        for (i = 0; i < n; i++)
+            dly_out[i] -= mulq16(dly_out[i], (uint32_t)(c0 + ((d * (int32_t)i) >> CTL_LOG2)) * 2u);
+}
+
+/* SPOOL 1.1: what goes into the echo through three bands, one state variable filter at 700 Hz: low + band + high is the
+ * input, so flat is no filter at all (and none runs). LOW, MID, HIGH: 0 .. 2x, gliding over 6 ms */
+static struct { int32_t lp, bp, g[3], hear; } deq = {0, 0, {4096, 4096, 4096}, 32767};
+static __attribute__((noinline)) const int32_t *dly_eq(const int32_t *in, uint32_t n)
+{
+    static int32_t o[CTL];
+    uint32_t i, k, on = 0;
+    int32_t lp = deq.lp, bp = deq.bp;
+    for (k = 0; k < 3u; k++) {
+        int32_t v = song.g[G_EQLO + k], to = v < 0 ? (v + 64) * (v + 64) : 4096 + v * 65;
+        deq.g[k] += clamp(to - deq.g[k], -512, 512);
+        on |= deq.g[k] != 4096;
+    }
+    if (!on) {
+        deq.lp = deq.bp = 0;
+        return in;
+    }
+    for (i = 0; i < n; i++) {
+        int32_t x = clamp(in[i], -262143, 262143) << 8, hp;     /* (Q8: what the rounding leaves in it is under a step) */
+        lp += mulq16(bp, 6536);
+        hp = x - lp - bp;
+        o[i] = (mulq16(lp, (uint32_t)deq.g[0] << 3) + mulq16(bp, (uint32_t)deq.g[1] << 3) + mulq16(hp, (uint32_t)deq.g[2] << 3) + 64) >> 7;
+        bp += mulq16(hp, 6536);
+    }
+    deq.lp = lp, deq.bp = bp;
+    return o;
+}
+/* HEAR = DRY: the return shut (11 ms), the loop goes on unheard: BOTH brings it back where it is */
+static __attribute__((noinline)) void dly_hear(uint32_t n)
+{
+    uint32_t i;
+    int32_t g = deq.hear, d = clamp((song.g[G_DOUT] == 1 ? 0 : 32767) - g, -2048, 2048);
+    if (g == 32767 && !d)
+        return;
+    deq.hear = g + d;
+    for (i = 0; i < n; i++)
+        dly_out[i] = mulq16(dly_out[i], (uint32_t)(g + ((d * (int32_t)i) >> CTL_LOG2)) * 2u);
+}
+/* the tape path runs: any of TAPE, WARBL, AGE up, or still on its way down */
+static int tape_on(void) { return tape.k | tape.wb | tape.ag | tape.cut; }
 
 static __attribute__((noinline)) void dly_tape(const int32_t *in, uint32_t n, uint32_t dl, int32_t fb, int32_t col, int32_t dmix)
 {
+    int32_t a, ks, kc, mg, dm, ay;
     int32_t to = (int32_t)(dl << 12), d = to - tape.rd, k, kb, r0 = tape.r1, r1, dr, drive, inv, mx, i, hk, m;
     int32_t lp = fx.dly_lp, hp = tape.hp;
     uint32_t w = fx.dly_w;
     tape.k += clamp((clamp(song.g[G_DTAPE], 0, 127) << 8) - tape.k, -512, 512);
-    k = tape.k >> 8;
+    tape.wb += clamp((clamp(song.g[G_DWARB], 0, 127) << 8) - tape.wb, -128, 128);
+    tape.ag += clamp((clamp(song.g[G_DAGE], 0, 127) << 8) - tape.ag, -512, 512);
+    k = tape.k >> 8, a = tape.ag >> 8;
     kb = tape.k >= 4096 ? 65536 : tape.k << 4;          /* the saturation and the wider FDBK: all in by TAPE 16 */
+    ks = tape.k > tape.ag ? tape.k : tape.ag;           /* (AGE saturates too, without TAPE) */
+    kc = ks >= 4096 ? 65536 : ks << 4;
+    ks >>= 8;
+    if (!(++tape.rt & 127u)) {                          /* every 93 ms: another drift, and a dropout or none (AGE) */
+        tape.rnd = tape.rnd * 1664525u + 1013904223u;
+        tape.dt = (int32_t)(tape.rnd >> 17) - 16384;
+        tape.dgt = (int32_t)(tape.rnd >> 8 & 255u) * 3 < a * 2 ? a * (int32_t)(tape.rnd >> 24 & 127u) * 2 : 0;
+    }
+    tape.dr += (tape.dt - tape.dr) >> 7;
     tape.rd = d < 128 && d > -128 ? to : tape.rd + clamp(d >> 7, -(12 << 12), 12 << 12);
     tape.wow += 1714000u, tape.flut += 19634000u;       /* 0.55 and 6.3 Hz, a block at a time */
     m = ((32767 + osc_sine(tape.wow)) * 25 >> 1) + ((32767 + osc_sine(tape.flut)) >> 1);   /* +-100 and +-4 samples */
-    r1 = tape.r1 = clamp(tape.rd + mulq16(m, (uint32_t)tape.k * 2u), 16 << 12, (int32_t)(DLY_LEN - 2u) << 12);
+    r1 = tape.rd + mulq16(m, (uint32_t)tape.k * 2u);
+    if (tape.wb)                                        /* WARBL: +-375, 14 and (the drift) 48 samples: over a semitone */
+        r1 += mulq16(osc_sine(tape.wow) * 47 + (osc_sine(tape.flut) * 7 >> 2) + tape.dr * 12, (uint32_t)tape.wb * 2u);
+    r1 = tape.r1 = clamp(r1, 16 << 12, (int32_t)(DLY_LEN - 2u) << 12);
     dr = r1 - r0;
     if (song.g[G_DFDBK] > 80)
         fb += mulq16(18400 + (song.g[G_DFDBK] - 80) * 565 - song.g[G_DFDBK] * 230, (uint32_t)kb);
-    fb >>= 2;                                           /* (Q13: past 1) */
+    if (song.playing) {
+        tape.was = 1, tape.calm = 0;
+    } else {
+        if (tape.was)
+            tape.was = 0, tape.calm = TAPE_QUIET, tape.fb0 = song.g[G_DFDBK];
+        if (tape.fb0 != song.g[G_DFDBK])
+            tape.calm = 0;
+        else if (tape.calm)                             /* (died away: keys played while stopped may run away again) */
+            tape.calm = tape.env > 0 ? TAPE_QUIET : tape.calm - 1u;
+    }
+    tape.cap = clamp(tape.cap + clamp((tape.calm && fb > TAPE_CALM ? fb - TAPE_CALM : 0) - tape.cap, -128, 128), 0, fb);
+    fb = (fb - tape.cap) >> 2;                          /* (Q13: past 1) */
     col -= (col * k) >> 9;                              /* a quarter darker at full */
-    hk = k * 258;
-    drive = 6144 + k * 48;                              /* Q12, 1.5 .. 3x */
+    col -= mulq15(col, a * 190);                        /* AGE: duller every time around */
+    ay = a * 258;                                       /* .. and the first repeat too */
+    hk = ks * 258;
+    drive = 6144 + ks * 48;                             /* Q12, 1.5 .. 3x */
     inv = (int32_t)((4096u << 15) / (uint32_t)drive);
     mx = (dmix >> 1) + ((dmix * k) >> 9);               /* the return, Q13 of the line x 2: up to 1.5x (the saturation) */
+    mg = mx - mulq15(mx, tape.dg);
+    tape.dg += clamp(tape.dgt - tape.dg, -700, 1400);   /* (a dropout: in within 17 ms, out within 34) */
+    dm = mx - mulq15(mx, tape.dg) - mg;
     for (i = 0; i < (int32_t)n; i++, w++) {
         int32_t r = r0 + ((dr * i) >> CTL_LOG2), x, y, v, s;
         uint32_t p = w - ((uint32_t)r >> 12);
         x = dly_buf[p & (DLY_LEN - 1u)];
         x += ((dly_buf[(p - 1u) & (DLY_LEN - 1u)] - x) * (r & 4095)) >> 12;
-        lp += mulq15(x - lp, col);
-        hp += ((lp << 8) - hp) >> 6;
+        lp += mulq15(x - lp, col) + (x > lp);           /* (rounded both ways: dull, it stuck just under 0 and never fell silent) */
+        hp += ((lp << 8) - hp) >> 7;                    /* (SPOOL 1.1: 55 Hz, was 110: a bass line's echo wore out in two) */
         y = lp - mulq15(hp >> 8, hk);
         if ((uint32_t)(y + 3) <= 6u)
             y = 0;
         v = clamp((in[i] >> 1) + ((y * fb) >> 13), -131071, 131071);
         s = mulq15(softclip((v * drive) >> 12), inv);
-        dly_buf[w & (DLY_LEN - 1u)] = (int16_t)clamp(v + mulq16(s - v, (uint32_t)kb), -32768, 32767);
-        dly_out[i] = (x * mx) >> 13;
+        dly_buf[w & (DLY_LEN - 1u)] = (int16_t)clamp(v + mulq16(s - v, (uint32_t)kc), -32768, 32767);
+        if (ay)
+            x += mulq15(y - x, ay);
+        dly_out[i] = (x * (mg + ((dm * i) >> CTL_LOG2))) >> 13;
     }
     fx.dly_w = w;
     fx.dly_lp = lp;
     tape.hp = hp;
+    dly_hold(n);
 }
 
 /* SUB: the sound an octave down, every note of a chord or a drone at once (INSERT SUB; the church's LOW). The last 46 ms

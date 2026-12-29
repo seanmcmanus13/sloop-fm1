@@ -691,6 +691,8 @@ The lettering (2.6) is Terminus **Bold**, all in **capitals**: thicker strokes, 
 
 ## 16. Every page, knob by knob
 
+> **On SPOOL 1.1** the pages of FX, GLO, EDIT and ARP are arranged differently: several share one screen, and the button goes from screen to screen. The settings are the same. Where each one is now: [SPOOL.md](SPOOL.md#finding-your-way-one-screen-per-job).
+
 Tap a button to open its first page (or the last one you used); **tap it again** for its next page, or turn **SELECT** to go back and forth. The number after the title (*PATTERN 2/2*) counts the pages SELECT goes through; tapping SEQ once more also opens the SONG screen, a screen of its own (2.7: it is no longer counted, so SEQ no longer reads *2/3*). On the drum track, pages that do not apply to it show *DRUM TRACK*.
 
 | Button | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |

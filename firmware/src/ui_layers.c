@@ -290,7 +290,7 @@ UI_SMALL static void steps_held_clear(void)
     }
     fm1_irq_on();
     sync_reload = 1;
-    ui_message(n ? "NUDGE, LOCKS, FILL CLEARED" : "NO NUDGE, LOCK OR FILL");
+    ui_message(n ? "STEP EXTRAS CLEARED" : "NO NUDGE, LOCK OR FILL");
 }
 /* OCT+ with step keys held: their fill condition, round: normal -> fill only -> no fill (the first one's next) */
 UI_SMALL static void steps_held_fill(void)
@@ -409,7 +409,10 @@ UI_SMALL static void layer_key(uint32_t layer, uint32_t k, uint32_t down)
             } else {
                 sec_armed = sec_to = 0;
                 section_store(s);
-                ui_say("SAVED ", b);
+                if (song.playing)
+                    ui_say(b, " SAVED: STOP TO KEEP");  /* (in RAM until then: project.c sections_flush) */
+                else
+                    ui_say("SAVED ", b);
             }
         } else if (w == 12) {
             if (srec) {
