@@ -42,7 +42,7 @@
 _Static_assert(G_DRDLY == PROJ_NG && G_TXSRC == PROJ_NG + 5u,
                "the globals a project holds, then G_DRDLY (then 2.6's GLO > MIDI: settings of the FM-1)");
 _Static_assert(G_FXFADE == G_CLKOUT + 1u && G_DTAPE == G_FXFADE + 1u && G_CLICK == G_WIDTH + 1u && G_LATE1 == G_CLICK + 1u &&
-               G_GLUE == G_HUMAN + 1u && G_COUNT == G_BGO + 1u, "G_FXFADE (2.7.2), a setting of the FM-1, then FX > DUB, CHURCH and SPACE (space_put), then "
+               G_GLUE == G_HUMAN + 1u && G_EQLO == G_BGO + 1u && G_COUNT == G_DOUT + 1u, "G_FXFADE (2.7.2), a setting of the FM-1, then FX > DUB, CHURCH and SPACE (space_put), then "
                "CLICK, a setting, then FEEL (feel_put)");
 #define PROJ_NC6 ((uint32_t)P_ITYPE)           /* format 6: the parameters kept in 16 bits, P_LEVEL .. P_VLEAD (as 5), */
 #define PROJ_NX6 ((uint32_t)(P_E0 - P_ITYPE))  /* the 2.6 ones in a byte (0..127), then P_E0 .. P_E7 */
@@ -557,6 +557,35 @@ UI_SMALL static void feel_get(const int16_t *p)
     song.g[G_HUMAN] = (int16_t)(w[7] & 127u);
 }
 
+/* SPOOL 1.1, FX > ECHO: the EQ, WARBL and AGE in the drum track's own filter TYPE, ENV SYNC and LFO 2 (a byte each, 0 in
+ * every project before: it has none of them), 7 bits; the eighth bits: HEAR, then a check of them all. A load only */
+static const uint8_t ECHO_AT[5] = {P_FTYPE, P_ESYNC, P_LSYNC, P_LTRIG, P_LPOL}, ECHO_ID[5] = {G_EQLO, G_EQMID, G_EQHI, G_DWARB, G_DAGE};
+static int echo_word(uint32_t id) { return id == P_FTYPE || (id >= P_ESYNC && id <= P_LPOL); }
+_Static_assert(P_LPOL == P_ESYNC + 3u && P_LTRIG == P_ESYNC + 2u && P_LSYNC == P_ESYNC + 1u, "P_ESYNC .. P_LPOL");
+UI_SMALL static void echo_put(proj_trk_t *t)
+{
+    uint32_t i, s = (uint32_t)song.g[G_DOUT] * 5u, b;
+    for (i = 0; i < 5u; i++)
+        s += ((uint32_t)song.g[ECHO_ID[i]] & 127u) * (i * 2u + 1u);
+    b = ((uint32_t)song.g[G_DOUT] & 3u) | (s ? 1u + s % 7u : 0u) << 2;
+    for (i = 0; i < 5u; i++)
+        pt_set(t, ECHO_AT[i], (int32_t)(((uint32_t)song.g[ECHO_ID[i]] & 127u) | (b >> i & 1u) << 7));
+}
+UI_SMALL static void echo_get(const proj_trk_t *t)
+{
+    uint32_t i, s, b = 0;
+    for (i = 0; i < 5u; i++)
+        b |= ((uint32_t)pt_get(t, ECHO_AT[i]) >> 7) << i;
+    for (i = 0, s = (b & 3u) * 5u; i < 5u; i++)
+        s += ((uint32_t)pt_get(t, ECHO_AT[i]) & 127u) * (i * 2u + 1u);
+    s = (s ? 1u + s % 7u : 0u) == b >> 2;               /* (never 0 with anything in it: SLOOP's own bytes have no eighth bit) */
+    for (i = 0; i < 5u; i++) {
+        int32_t v = s ? pt_get(t, ECHO_AT[i]) & 127 : 0;
+        song.g[ECHO_ID[i]] = (int16_t)(i < 3u ? (v ^ 64) - 64 : v);
+    }
+    song.g[G_DOUT] = (int16_t)(s && (b & 3u) < 3u ? b & 3u : 0);
+}
+
 UI_SMALL static void proj_capture(project_t *p)        /* what is playing now, as a project */
 {
     uint32_t i;
@@ -582,6 +611,7 @@ UI_SMALL static void proj_capture(project_t *p)        /* what is playing now, a
     drum_tw_put(p);                                     /* (2.7) the drum sounds' TUNE and DECAY */
     space_put(p);                                       /* FX > DUB, CHURCH, SPACE, the drums' sends */
     feel_put(p->t[TRK_DRUM].p);
+    echo_put(&p->t[TRK_DRUM]);
     p->sum = proj_sum(p);
 }
 
@@ -643,6 +673,8 @@ static void proj_apply(const project_t *p, int all)
     drum_tw_get(p);                                     /* (2.7) the drum sounds' TUNE and DECAY: a load and a section */
     space_get(p, all);                                  /* FX > DUB, CHURCH, SPACE (a load), the drums' sends (both) */
     feel_get(p->t[TRK_DRUM].p);
+    if (all)
+        echo_get(&p->t[TRK_DRUM]);                      /* FX > ECHO: the EQ, WARBL, AGE, HEAR */
     for (k = 0; k < NTRK; k++) {
         track_t *t = &trk[k];
         const proj_trk_t *s = &p->t[k];
@@ -653,7 +685,7 @@ static void proj_apply(const project_t *p, int all)
         for (i = 0; i < P_COUNT; i++) {                 /* every value back inside its range */
             const param_desc_t *d = k == TRK_DRUM && i == P_E0 ? &DRUM_KIT_DESC :   /* the drum kit */
                                     i >= P_E0 && i <= P_E7 ? &ENGINES[e]->edit[i - P_E0] : &TP[i];
-            t->p[i] = k == TRK_DRUM && (SPACE_WORD(i) || feel_word(i) || i == P_CHORD) ? d->def   /* (space_put's, feel_put's) */
+            t->p[i] = k == TRK_DRUM && (SPACE_WORD(i) || feel_word(i) || echo_word(i) || i == P_CHORD) ? d->def   /* (space_put's, feel_put's) */
                                                                    : (int16_t)clamp(pt_get(s, i), d->min, d->max);
         }
         if (!(p->rsv[0] & 0x40u) && !t->p[P_AMODE])
@@ -701,7 +733,7 @@ UI_SMALL static void project_save(uint32_t slot)
 #if FELUCCA_ARRANGER
     if (song.playing || transport_req) {        /* SPOOL: playing too, into RAM now, into flash once it is quiet */
         section_store(slot);
-        ui_say("SAVED SECTION ", N_SECT[slot & 7u]);
+        ui_say(N_SECT[slot & 7u], " SAVED: STOP TO KEEP");
         return;
     }
 #endif
@@ -837,6 +869,23 @@ UI_SMALL static int audio_quiet(void)
     return 1;
 }
 
+/* SPOOL: the echo and the room still ringing after the last voice (a church: 11 s): a flash write cuts ~50 ms out of them.
+ * Waited for, up to TAIL_MAX after the transport stopped (an echo that feeds itself, a TEXTURE that always plays) */
+#define TAIL_MAX 12000u
+static uint32_t tail_ms, tail_stop_ms;
+UI_SMALL static void tail_watch(void)                   /* main loop */
+{
+    uint32_t i;
+    if (song.playing)
+        tail_stop_ms = fm1_ms;
+    for (i = 0; i < 2u * CTL; i++)
+        if (vis_tap[i] > 48 || vis_tap[i] < -48) {      /* (-57 dB of the mix, whatever MASTER is) */
+            tail_ms = fm1_ms;
+            break;
+        }
+}
+UI_SMALL static int tail_over(void) { return fm1_ms - tail_ms > 250u || fm1_ms - tail_stop_ms > TAIL_MAX; }
+
 UI_SMALL static void autosave_tick(void)                /* main loop */
 {
 #if FELUCCA_FLASH
@@ -847,7 +896,7 @@ UI_SMALL static void autosave_tick(void)                /* main loop */
     autosave_checked = now;
     proj_capture(&autosave_buf);
     h = autosave_buf.sum;
-    if (h == autosave_hash || !audio_quiet())
+    if (h == autosave_hash || !audio_quiet() || !tail_over())
         return;
     if (st_save(OBJ_AUTOSAVE, &autosave_buf, sizeof autosave_buf) == 0)
         autosave_hash = h;
@@ -1303,6 +1352,8 @@ UI_SMALL static void persist_flush_now(void)
 UI_SMALL static void sections_flush(void)                        /* main loop */
 {
     static uint32_t tried;
+    uint32_t secs = sec_dirty;
+    tail_watch();
     if (srec_done) {
         song_dirty = srec_done != 0xFFu;
         if (song_dirty) {
@@ -1347,13 +1398,15 @@ UI_SMALL static void sections_flush(void)                        /* main loop */
         settings_later = 0;
         song_dirty = 1;                                 /* (settings_save when quiet, with the song) */
     }
-    if ((!sec_dirty && !song_dirty) || song.playing || transport_req || !audio_quiet() || fm1_ms - ui_input_ms < 1500u ||
+    if ((!sec_dirty && !song_dirty) || song.playing || transport_req || !audio_quiet() || !tail_over() || fm1_ms - ui_input_ms < 1500u ||
         fm1_ms - tried < 5000u)
         return;
     tried = fm1_ms;                                     /* (a failed write: again in 5 s, not every frame) */
     sections_write();
     if (sec_dirty)
         ui_message("SAVE ERROR: RETRYING");
+    else if (secs)
+        ui_message("SAVED, OK TO TURN OFF");
 }
 #endif
 #endif /* PROJ_HOST */

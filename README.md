@@ -13,7 +13,7 @@ A four-track groovebox firmware with an echo you can play, rooms to play back in
 
 ---
 
-**SPOOL 1.0 is a modified version of [SLOOP 2.8.5](https://github.com/isod89/sloop-fm1)** by isod89, which is based on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita / Hügelton Instruments. It is free and open source (GPL-3.0). Everything SLOOP does is still here and works the same way. The name is SLOOP rearranged, and what a tape echo runs on.
+**SPOOL 1.1 is a modified version of [SLOOP 2.8.5](https://github.com/isod89/sloop-fm1)** by isod89, which is based on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita / Hügelton Instruments. It is free and open source (GPL-3.0). Everything SLOOP does is still here and works the same way. The name is SLOOP rearranged, and what a tape echo runs on.
 
 The new parts do three things. They make the effects playable: an echo that bends, wears and feeds back under your hands. They build size: drones, octaves below, and rooms you play a sound back into. And they loosen the timing: drums and tracks that sit ahead of or behind the beat, and loops that change from one pass to the next.
 
@@ -42,7 +42,7 @@ The new parts do three things. They make the effects playable: an echo that bend
 
 ## What's new since SLOOP 2.8.5
 
-| | SLOOP 2.8.5 | SPOOL 1.0 |
+| | SLOOP 2.8.5 | SPOOL 1.1 |
 | --- | --- | --- |
 | **Delay** | clean | clean, or a **tape loop** that bends, wears and feeds itself |
 | **Reverb** | one hall | hall, **church** or **spring**, with an octave below and dirt fed into the room |
@@ -60,7 +60,12 @@ The new parts do three things. They make the effects playable: an echo that bend
 
 ### Dub
 
-- **TAPE** turns the delay into a tape loop. Change the time or the tempo and the pitch bends as the tape catches up. Each repeat comes back darker, thinner and more saturated. Push the feedback past about 88 % and it feeds itself, held so it cannot blow up.
+Tap **FX** until **ECHO** is lit. The echo needs something to repeat, so turn up **SEND**, the selected track's own.
+
+- **TAPE** turns the delay into a tape loop. Change the time or the tempo and the pitch bends as the tape catches up. Each repeat comes back darker, thinner and more saturated. Push the feedback past about 88 % and it feeds itself, held at about the level of what you play, until you turn it down or press STOP.
+- **WARBL** makes the repeats waver in pitch. **AGE** wears the tape: duller, dirtier, with dropouts.
+- **EQ LO, MID and HI** shape the sound before it goes into the echo: keep the bass out, or let only the top repeat.
+- **HEAR** plays the dry sound only, the echo only, or both.
 - **TOREV** sends the echo on into the reverb.
 - **THROW** can catch the selected track only, and **MUTE: DUB** cuts a track dry while its echoes ring on.
 - Single drum sounds can stay out of the echo or the reverb: snare in, kick out.
@@ -87,10 +92,11 @@ The new parts do three things. They make the effects playable: an echo that bend
 
 ### Less friction
 
-- The SECTION page saves and loads while the loop plays; it used to make you stop first. What you store is written for good about three seconds after you stop.
+- **One screen per job.** The pages of FX, GLO, EDIT and ARP that belong together share a screen, up to 16 settings at once. Reaching a setting takes 2.8 moves on average, down from 4.3, and 6 at most instead of 11. [How it is laid out](SPOOL.md#finding-your-way-one-screen-per-job)
+- The SECTION page saves and loads while the loop plays; it used to make you stop first. What you store is written for good after you stop, once the echo and the reverb have faded: the screen says SAVED, OK TO TURN OFF.
 - Kits and FM6 patches can be made on the FM-1, without the web editor.
 - **PAGES: MAIN** (HOME menu → SCREEN) hides the pages a loop does not need.
-- **CLICK** (GLO → DRUMS) sets the metronome's level.
+- **LEVEL**, next to CLICK (GLO → TIME), sets the metronome's level.
 
 ### Seven new sounds
 
@@ -100,9 +106,9 @@ How to play all of it: **[SPOOL.md](SPOOL.md)**. What changed in SLOOP up to 2.8
 
 ## Screens
 
-<p align="center"><img src="assets/screens/spool-1.0-screens.png" alt="Twelve SPOOL screens: the tracks, DUB, CHURCH, SPACE, the DRONE insert, TUNING, FEEL, the drums' FEEL and SENDS, sections A to H, BOUNCE and the FM6 PATCH page" width="820"></p>
+<p align="center"><img src="assets/screens/spool-1.1-screens.png" alt="Twelve SPOOL screens: the tracks, FX with TRACK, ECHO and ROOM, GLO with TIME and MIX, EDIT SOUND, the drums' FEEL and SENDS, sections A to H, BOUNCE and the FM6 PATCH page" width="820"></p>
 
-<p align="center"><sub>Row by row: the four tracks, the DUB, CHURCH and SPACE pages · the DRONE insert, TUNING, FEEL, and the timing of each drum sound (the snare 10 ms early) · each drum sound's sends, sections A–H with B up next, BOUNCE, and an FM6 patch edited on the FM-1.</sub></p>
+<p align="center"><sub>Row by row: the four tracks, then FX: TRACK, ECHO (WARBL being turned) and ROOM · GLO: TIME and MIX, EDIT: SOUND, and the timing of each drum sound (the snare 10 ms early) · each drum sound's sends, sections A–H with B up next, BOUNCE, and an FM6 patch edited on the FM-1.</sub></p>
 
 ## Everything it does
 
@@ -217,11 +223,15 @@ Every page of it is described in [GUIDE.md](GUIDE.md#24-the-web-editor), and its
 
 ## Troubleshooting
 
-**The echo will not stop.** With TAPE up, feedback past about 88 % feeds itself. Turn **FDBK** down (FX → DLY).
+**The echo will not stop.** With TAPE up, feedback past about 88 % feeds itself. Turn **FDBK** down (FX → ECHO), or press STOP.
 
 **Notes drop out in a busy mix.** The FM-1 watches its own load and fades out the least important note when it is nearly full. Bounce some parts, or turn off an insert.
 
-**A section is gone after switching off.** It was stored while the loop played. Stop, and wait about three seconds before you switch off.
+**A section is gone after switching off.** It was stored while the loop played. Stop, and wait for SAVED, OK TO TURN OFF before you switch off.
+
+**A page is not where it was.** FX, GLO, EDIT and ARP have new screens in 1.1: [the map](SPOOL.md#finding-your-way-one-screen-per-job).
+
+**Tracks are silent, but their echoes play.** **HEAR** (FX → ECHO) is on ECHO. Set it to BOTH.
 
 **A new page is missing.** HOME menu → SCREEN → **PAGES** is on MAIN. Set it to ALL.
 

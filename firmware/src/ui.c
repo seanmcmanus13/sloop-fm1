@@ -3,7 +3,7 @@
 /* Felucca user interface. Four columns map to KNOB 1..4. Rendering is lazy:
  * every element remembers what it last drew and is redrawn only on change. */
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "SPOOL 1.0"    /* dub and drone on the FM-1: SLOOP 2.8.5 (itself based on Felucca) and more */
+#define FELUCCA_VERSION "SPOOL 1.1"    /* dub and drone on the FM-1: SLOOP 2.8.5 (itself based on Felucca) and more */
 #endif
 static void project_save(uint32_t slot);
 static void arrangement_save(void);
@@ -104,7 +104,7 @@ UI_SMALL static uint32_t page_first(uint32_t fam)
 {
     uint32_t i;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == fam)
+        if (PAGES[i].fam == fam && page_shown(&PAGES[i]))
             return i;
     return 0;
 }
@@ -516,11 +516,14 @@ UI_SMALL static void note_name(char *b, uint32_t n)
 UI_SMALL static void open_family(uint32_t fam)
 {
     if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
-        uint32_t i = ui.page + 1u;
-        while (i < NPAGES && PAGES[i].fam == fam && !page_shown(&PAGES[i]))
+        uint32_t i = ui.page + 1u, g = cur_page()->grp;    /* (SPOOL 1.1: past the rows of its group: SELECT walks those) */
+        while (i < NPAGES && PAGES[i].fam == fam && (!page_shown(&PAGES[i]) || (g && PAGES[i].grp == g)))
             i++;                                        /* (not a page of another engine: EDIT > FILTER) */
         if (i >= NPAGES || PAGES[i].fam != fam)
             i = page_first(fam);
+        if (g && PAGES[i].grp == g)                     /* (a button with one group: its next row) */
+            for (i = ui.page + 1u; i >= NPAGES || PAGES[i].fam != fam || !page_shown(&PAGES[i]);)
+                i = i >= NPAGES || PAGES[i].fam != fam ? page_first(fam) : i + 1u;
         ui.page = (uint8_t)i;
     } else {
         ui.page = ui.fam_last[fam] && PAGES[ui.fam_last[fam]].fam == fam && page_shown(&PAGES[ui.fam_last[fam]])

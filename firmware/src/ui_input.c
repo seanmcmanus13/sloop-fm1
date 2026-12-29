@@ -529,7 +529,8 @@ UI_SMALL static void edit_param(uint32_t slot, int32_t steps)
     int16_t *vp;
     const page_t *pg = cur_page();
     const param_desc_t *d;
-    uint32_t id = pg->id[slot];
+    int glob;
+    uint32_t id = page_id(pg, slot, &glob);
     int32_t v;
     if (is_drum(TSEL) && !page_for_drum(pg))
         return;                                           /* "DRUM TRACK": nothing to edit here */
@@ -595,9 +596,9 @@ UI_SMALL static void edit_param(uint32_t slot, int32_t steps)
     v = d->names == ESYNC_NAMES || d->names == N_IBITS || d->names == N_IRATE || d->names == N_DRTUNE ? names_turn(d, *vp, steps)   /* (a name a detent) */
                                     : clamp(*vp + accel(EN_K1 + slot, steps, d->names ? 0 : d->max - d->min), d->min, d->max);
     *vp = (int16_t)v;
-    if (pg->scope != SC_GLOBAL && p_lockable(id))
+    if (!glob && p_lockable(id))
         ui.lock_par = (uint8_t)id;                        /* the SEQ layer's lock parameter: the last one touched */
-    if (pg->scope != SC_GLOBAL)
+    if (!glob)
         ml_knob(TSEL, id);                                /* MIDI LEARN: this parameter (2.6) */
     if (!v)
         return;
@@ -614,9 +615,16 @@ UI_SMALL static void edit_param(uint32_t slot, int32_t steps)
         return;
     }
     ui.arm = 0;
-    if (pg->scope != SC_GLOBAL)
+    if (!glob)
         return;
     switch (id) {                                         /* GO buttons: act, then back to 0 */
+    case G_DTAPE:
+    case G_DWARB:
+    case G_DAGE:
+    case G_DREV:                                          /* SPOOL: the echo turned up, and this track sends it nothing */
+        if (is_drum(TSEL) ? !song.g[G_DRDLY] : !TSEL->p[P_DLY])
+            ui_message("NO ECHO: SEND IS 0");
+        break;
     case G_LOAD:
         *vp = 0;
         project_load((uint32_t)song.g[G_SLOT] - 1u);

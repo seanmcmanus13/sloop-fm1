@@ -122,6 +122,10 @@ enum {                          /* global parameters */
     G_MORPH,                    /* .. how long a new section takes to arrive: 0 at once, 1 .. 32 bars (fx.c morph_*) */
     G_TEMPER,                   /* GLO > TUNING: 0 EQUAL, 1 PURE to the track's ROOT, 2 LOOSE (voice.c temper) */
     G_BSLOT, G_BBARS, G_BAS, G_BGO,     /* SAVE > BOUNCE (bounce.c): the slot, 1 2 4 8 bars, as what, GO; not kept */
+    /* SPOOL 1.1, FX > ECHO (space.c), in a project (project.c echo_put): */
+    G_EQLO, G_EQMID, G_EQHI,    /* an EQ before the echo: -64 (none of it) .. 0 as it is .. 63 (+6 dB) */
+    G_DWARB, G_DAGE,            /* the tape's speed wandering; its wear: dull, saturated, with dropouts */
+    G_DOUT,                     /* HEAR: 0 BOTH, 1 DRY (the echo's return shut), 2 ECHO (the tracks that send, dry shut) */
     G_COUNT
 };
 #define CLICK_DEF 20              /* G_CLICK as it comes: half the metronome 2.8.5 had */

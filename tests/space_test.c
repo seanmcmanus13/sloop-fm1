@@ -11,6 +11,8 @@
  *   church   RT60 by SIZE, longer than the hall; LOW: the octave under; loud drones stay inside the lines; HALL <-> CHURCH
  *            without a click; FREEZE holds it
  *   width    -64: mono; 0: untouched; 63: wider
+ *   echo     (1.1) the EQ before it: each band up and out, flat bit for bit; HEAR DRY / ECHO; WARBL wavers around the right
+ *            pitch; AGE dulls it and drops out; all of it at full: bounded, silent in the end
  *   fuzz     every setting at random, loud: bounded, and silent in the end
  * Each in a fork()ed child (all state as at boot). Exit status: the number of failed checks. */
 #define main hostsim_main
@@ -78,7 +80,8 @@ static void globals(void)
     for (i = 0; i < NDRUM; i++) drums.v[i].active = 0;
     drums.tail = 0, drums.peak = 0, song.solo = 0, song.playing = 0;
     memset(dly_buf, 0, sizeof dly_buf);
-    fx.dly_lp = 0, tape.k = 0;
+    fx.dly_lp = 0, memset(&tape, 0, sizeof tape);
+    memset(&deq, 0, sizeof deq), deq.g[0] = deq.g[1] = deq.g[2] = 4096, deq.hear = 32767;
     rev_clear();
     room.out = 0;
     for (i = 0; i < G_COUNT; i++) song.g[i] = GP[i].def;
@@ -163,6 +166,49 @@ static void t_tape(void)
     printf("  tape: FDBK 100 %%: silence %.1f; 6 s after a note rms %.0f, peak %.0f; FDBK down, 16 s later %.1f\n", a, b, c,
            rmsf(outl, pos - FS, pos));
     check(b > 3000 && c < 45000 && rmsf(outl, pos - FS, pos) < 3, "TAPE: FDBK at its end runs away, held; down again it dies");
+}
+/* a whole mix: an echo that feeds itself comes to about the level of the sound that started it; STOP lets it die, PLAY or
+ * a turn of FDBK gives it back; below FDBK 2/3 nothing holds it */
+static void t_tape_held(void)
+{
+    double a, b, c, d, e;
+    globals();
+    part(0, 45);
+    trk[0].p[P_DLY] = 60, song.g[G_DTAPE] = 80, song.playing = 1;
+    mix(FS * 4), a = rmsf(outl, FS, pos);
+    check(!tape.cut && !tape.cap, "TAPE: nothing held at FDBK 50 %");
+    song.g[G_DFDBK] = 120;
+    mix(FS * 10), b = rmsf(outl, pos - FS, pos);
+    trk_note_off(&trk[0], 45);
+    mix(FS * 3), c = rmsf(outl, pos - FS, pos);
+    song.playing = 0;
+    pos = 0, mix(FS * 14), d = rmsf(outl, pos - FS, pos);
+    trk_note_on(&trk[0], 45, 100), mix(FS), trk_note_off(&trk[0], 45);
+    song.g[G_DFDBK] = 118;                              /* (touched: it may again) */
+    pos = 0, mix(FS * 10), e = rmsf(outl, pos - FS, pos);
+    printf("  tape: a sound %.0f, with its echo run away %.0f, the echo alone %.0f; 14 s after STOP %.1f; FDBK touched %.0f\n", a, b, c, d, e);
+    check(b < a * 1.41 && c > a / 3 && c < a * 1.2, "TAPE: a runaway echo is held at about the level of a sound");
+    check(d < 3 && e > a / 3, "TAPE: STOP lets it die away, a turn of FDBK gives it back");
+    song.playing = 1, mix(FS / 10), song.playing = 0;
+    pos = 0, mix(FS * 14), mix(FS * 2), pos = 0;
+    trk_note_on(&trk[0], 45, 100), mix(FS), trk_note_off(&trk[0], 45), mix(FS * 10);
+    check(rmsf(outl, pos - FS, pos) > a / 3, "TAPE: ... and once it has died away, keys played while stopped may again");
+}
+/* a bass line's echo lasts as the clean delay's does, about (1.1: the loop's low cut was above it) */
+static void t_tape_bass(void)
+{
+    double d[2];
+    uint32_t k;
+    for (k = 0; k < 2u; k++) {
+        globals();
+        pos = 0;
+        part(0, 45);
+        trk[0].p[P_DLY] = 60, song.g[G_DTAPE] = k ? 127 : 0;
+        mix(FS / 5), trk_note_off(&trk[0], 45), mix(FS * 2);
+        d[k] = 20 * log10(rmsf(outl, FS, FS * 5 / 4) / rmsf(outl, FS / 4, FS / 2));   /* the 4th repeat against the 1st */
+    }
+    printf("  tape: 110 Hz, three repeats on: clean %.1f dB, TAPE 100 %% %.1f dB\n", d[0], d[1]);
+    check(d[1] > d[0] - 3 && d[1] < d[0], "TAPE: a bass note's echo wears, but lasts");
 }
 static void t_tape_silent(void)
 {
@@ -763,9 +809,159 @@ static void t_width(void)
     printf("  width: |left - right| %.0f -> %.0f at the top\n", s0 / (FS / 2), s1 / (FS / 2));
     check(s1 > 1.5 * s0 && same, "WIDTH: the top nearly twice as wide, the bottom mono");
 }
+/* SPOOL 1.1, FX > ECHO: the EQ before the echo, HEAR, WARBL, AGE. The clean echo first, for each */
+static double echo_of(double hz, double amp, uint32_t secs)      /* a steady tone into the echo, FDBK 0, MIX full: what comes back */
+{
+    pos = 0;
+    buses(FS * secs, hz, amp, 1, 0);
+    return goertz(outl, FS * (secs - 1u), FS * secs, hz);
+}
+static void t_eq(void)
+{
+    static const double HZ[3] = {80, 700, 6000};
+    static float ref[FS * 2u];
+    double flat[3], up[3], cut[3], kill;
+    uint32_t b, i;
+    globals();
+    song.g[G_DMIX] = 127, song.g[G_DFDBK] = 0;
+    for (b = 0; b < 3u; b++) flat[b] = echo_of(HZ[b], 4000, 2);
+    for (b = 0; b < 3u; b++) {                             /* its own band, all the way up and out */
+        song.g[G_EQLO + b] = 63;
+        up[b] = 20 * log10(echo_of(HZ[b], 4000, 2) / flat[b]);
+        song.g[G_EQLO + b] = -64;
+        cut[b] = 20 * log10(echo_of(HZ[b], 4000, 2) / flat[b] + 1e-9);
+        song.g[G_EQLO + b] = 0;
+    }
+    printf("  eq: 80 / 700 / 6000 Hz with their band up %+.1f %+.1f %+.1f dB, out %+.1f %+.1f %+.1f dB\n", up[0], up[1], up[2], cut[0], cut[1], cut[2]);
+    check(up[0] > 5 && up[1] > 5 && up[2] > 5 && up[0] < 6.5 && up[1] < 6.5 && up[2] < 6.5, "EQ: each band up lifts its own part of the echo by about 6 dB");
+    check(cut[0] < -14 && cut[1] < -20 && cut[2] < -14, "EQ: each band out takes its own part away");
+    for (b = 0; b < 3u; b++) song.g[G_EQLO + b] = -64;
+    kill = echo_of(700, 8000, 2);
+    check(kill < 1 && peakf(outl, FS, FS * 2) <= 2, "EQ: all three out, nothing goes into the echo");
+    /* flat again: bit for bit the plain echo (the filter does not even run), the dry sound never touched */
+    for (b = 0; b < 3u; b++) song.g[G_EQLO + b] = 0;
+    song.g[G_DFDBK] = 64;
+    globals(), song.g[G_DFDBK] = 64, sph = 0, pos = 0, buses(FS * 2, 333, 6000, 1, 0);
+    memcpy(ref, outl, sizeof ref);
+    globals(), song.g[G_DFDBK] = 64, sph = 0, pos = 0, buses(FS * 2, 333, 6000, 1, 0);
+    for (i = 0; i < FS * 2u && ref[i] == outl[i]; i++) ;
+    check(i == FS * 2u && deq.g[0] == 4096 && !deq.lp, "EQ: flat is the plain echo, bit for bit");
+    song.g[G_EQLO] = -64, song.g[G_EQHI] = 63;             /* turned while it sounds: no click */
+    pos = 0, buses(FS, 333, 6000, 1, 0);
+    check(peakf(outl, 0, pos) < 32768 && click_of(outl, 0, FS / 4) < 60, "EQ: turned while it plays, no click");
+}
+static void t_hear(void)
+{
+    double both, dry, back, echo, plain;
+    uint32_t k;
+    for (k = 0; k < 2u; k++) {                             /* k 1: with the tape too */
+        globals();
+        pos = 0, part(0, 57);
+        trk[0].p[P_DLY] = 110, song.g[G_DFDBK] = 80, song.g[G_DTAPE] = k ? 60 : 0, song.g[G_DREV] = 40;
+        mix(FS * 3);
+        both = rmsf(outl, FS * 2, FS * 3);
+        song.g[G_DOUT] = 1;
+        mix(FS * 2);
+        dry = rmsf(outl, FS * 4, FS * 5);
+        check(!dly_out[0] && !dly_out[CTL - 1] && deq.hear == 0, "HEAR = DRY: not a sample of the echo comes out");
+        check(click_of(outl, FS * 3 - FS / 8, FS * 3 + FS / 8) < 1.5 * click_of(outl, FS * 2, FS * 3 - FS / 8), "  no click at the switch");
+        for (plain = 0, back = 0; plain < DLY_LEN; plain++) back += dly_buf[(uint32_t)plain] != 0;
+        check(back > DLY_LEN / 4, "  the echo goes on behind it");
+        song.g[G_DOUT] = 0;
+        mix(FS);
+        back = rmsf(outl, FS * 5 + FS / 2, FS * 6);
+        check(fabs(back / both - 1) < 0.35, "  and BOTH brings it back");
+        song.g[G_DOUT] = 2;
+        mix(FS * 2);
+        echo = rmsf(outl, FS * 7, FS * 8);
+        check(trk[0].att == 32767 && echo > 100, "HEAR = ECHO: only the echo of a track that sends one");
+        printf("  hear: %sboth %.0f, dry %.0f, both again %.0f, echo %.0f\n", k ? "TAPE, " : "", both, dry, back, echo);
+    }
+    globals();                                             /* a track that sends nothing plays on */
+    pos = 0, part(0, 57);
+    mix(FS), plain = rmsf(outl, FS / 2, FS);
+    song.g[G_DOUT] = 2;
+    mix(FS), echo = rmsf(outl, FS + FS / 2, FS * 2);
+    check(trk[0].att == 0 && echo > plain / 2, "HEAR = ECHO: a track that sends no echo is heard as before");
+}
+static double wander(uint32_t a, uint32_t b)               /* how far the pitch wanders, in cents, windows of 1/20 s */
+{
+    double lo = 1e9, hi = 0;
+    uint32_t w;
+    for (w = a; w + FS / 20 <= b; w += FS / 20) {
+        double f = freq(outl, w, w + FS / 20);
+        lo = f < lo ? f : lo, hi = f > hi ? f : hi;
+    }
+    return cents(hi, lo);
+}
+static void t_warble(void)
+{
+    double c0, c1, c2, ct, f;
+    uint32_t i;
+    globals();
+    song.g[G_DMIX] = 127, song.g[G_DFDBK] = 0;
+    buses(FS * 6, 1000, 6000, 1, 0), c0 = wander(FS, FS * 6);
+    song.g[G_DTAPE] = 127, pos = 0, buses(FS * 6, 1000, 6000, 1, 0), ct = wander(FS, FS * 6);
+    song.g[G_DTAPE] = 0, song.g[G_DWARB] = 40, pos = 0, buses(FS * 6, 1000, 6000, 1, 0), c1 = wander(FS, FS * 6);
+    song.g[G_DWARB] = 127, pos = 0, buses(FS * 8, 1000, 6000, 1, 0), c2 = wander(FS * 2, FS * 8);
+    f = freq(outl, FS * 2, FS * 8);
+    printf("  warble: the echo's pitch wanders %.0f cents clean, %.0f with TAPE full, %.0f with WARBL 31 %%, %.0f with it full; %.1f Hz on average\n", c0, ct, c1, c2, f);
+    check(c0 < 8 && c1 > 15 && c2 > 2.2 * c1 && c2 > 2 * ct && c2 < 400, "WARBL: the echo wavers, more the further it is up, past what TAPE does");
+    check(fabs(f - 1000) < 6, "  around the right pitch");
+    check(click_of(outl, FS * 2, FS * 8) < 400, "  no clicks in it");
+    song.g[G_DWARB] = 0;                                   /* back: the plain echo, no tape left running */
+    pos = 0, buses(FS * 4, 1000, 6000, 1, 0);
+    check(!tape_on() && fabs(freq(outl, FS * 3, FS * 4) - 1000) < 0.5, "  and off: the clean echo again");
+    globals();                                             /* a short TIME: the head never runs past the ends of the tape */
+    song.g[G_DWARB] = 127, song.g[G_DTIME] = GP[G_DTIME].max, song.g[G_BPM] = 240, song.g[G_DFDBK] = 100;
+    pos = 0, buses(FS * 8, 200, 12000, 1, 0);
+    for (i = 0; i < 2u; i++) {
+        check(tape.r1 >= 16 << 12 && tape.r1 <= (int32_t)(DLY_LEN - 2u) << 12 && peakf(outl, 0, pos) < 40000, i ? "  the longest TIME" : "  the shortest TIME: inside the line, bounded");
+        song.g[G_DTIME] = 0, song.g[G_BPM] = 40;
+        pos = 0, buses(FS * 8, 200, 12000, 1, 0);
+    }
+}
+static void t_age(void)
+{
+    static const uint8_t A[3] = {0, 64, 127};
+    double hi[3], lo[3], dip[3];
+    uint32_t k, w;
+    for (k = 0; k < 3u; k++) {
+        globals();
+        song.g[G_DMIX] = 127, song.g[G_DFDBK] = 0, song.g[G_DAGE] = A[k];
+        hi[k] = 0, lo[k] = 0, dip[k] = 1e9;
+        pos = 0, buses(FS * 12, 6000, 1500, 1, 0);
+        for (w = FS; w + FS / 50 <= FS * 12; w += FS / 50) { double r = rmsf(outl, w, w + FS / 50); hi[k] = r > hi[k] ? r : hi[k]; }
+        pos = 0, buses(FS * 12, 300, 1500, 1, 0);
+        for (w = FS; w + FS / 50 <= FS * 12; w += FS / 50) {
+            double r = rmsf(outl, w, w + FS / 50);
+            lo[k] = r > lo[k] ? r : lo[k], dip[k] = r < dip[k] ? r : dip[k];
+        }
+    }
+    printf("  age: 6 kHz against 300 Hz: %.1f / %.1f / %.1f dB at 0 / 50 / 100 %%; the deepest dropout %.1f / %.1f / %.1f dB\n", 20 * log10(hi[0] / lo[0]),
+           20 * log10(hi[1] / lo[1]), 20 * log10(hi[2] / lo[2]), 20 * log10(dip[0] / lo[0]), 20 * log10(dip[1] / lo[1]), 20 * log10(dip[2] / lo[2]));
+    check(hi[1] / lo[1] < 0.85 * hi[0] / lo[0] && hi[2] / lo[2] < 0.6 * hi[1] / lo[1], "AGE: the echo duller, the older the tape");
+    check(dip[0] / lo[0] > 0.9 && dip[1] / lo[1] < 0.9 && dip[2] / lo[2] < 0.6, "  and it drops out, the more the older");
+    check(lo[2] / lo[0] > 0.7 && lo[2] / lo[0] < 1.6, "  not louder or much quieter between them");
+    pos = 0, buses(FS * 3, 300, 1500, 1, 0);               /* silence into it: silence out (no hiss) */
+    pos = 0, buses(FS * 4, 300, 0, 1, 0);
+    printf("  age: silence into it: %.0f\n", peakf(outl, FS * 3, pos));
+    check(peakf(outl, FS * 3, pos) == 0, "AGE: silence stays silence");
+    song.g[G_DAGE] = 0;
+    pos = 0, buses(FS * 2, 300, 1500, 1, 0);
+    check(!tape_on() && !tape.dg, "  off: the clean echo again");
+    globals();                                             /* FDBK full, all of it on: bounded, and gone when FDBK comes down */
+    song.g[G_DAGE] = 127, song.g[G_DWARB] = 127, song.g[G_DTAPE] = 127, song.g[G_DFDBK] = 127, song.g[G_EQLO] = song.g[G_EQMID] = song.g[G_EQHI] = 63;
+    pos = 0, buses(FS * 12, 220, 16000, 1, 0);
+    lo[0] = peakf(outl, 0, pos);
+    song.g[G_DFDBK] = 40;
+    pos = 0, buses(FS * 14, 220, 0, 1, 0);
+    printf("  all of it at full, a loud sound: peak %.0f; FDBK down, 14 s later %.0f\n", lo[0], peakf(outl, FS * 13, pos));
+    check(lo[0] < 50000 && peakf(outl, FS * 13, pos) == 0, "every echo setting at full: bounded, and it dies when FDBK comes down");
+}
 static void t_fuzz(void)
 {
-    static const uint8_t G[17] = {G_GLUE, G_TEMPER, G_MORPH, G_DTAPE, G_DREV, G_THROW, G_DCUT, G_RTYPE, G_RLOW, G_RDIRT, G_RMIC, G_AIR, G_WIDTH, G_DTIME,
+    static const uint8_t G[23] = {G_EQLO, G_EQMID, G_EQHI, G_DWARB, G_DAGE, G_DOUT, G_GLUE, G_TEMPER, G_MORPH, G_DTAPE, G_DREV, G_THROW, G_DCUT, G_RTYPE, G_RLOW, G_RDIRT, G_RMIC, G_AIR, G_WIDTH, G_DTIME,
                                   G_DFDBK, G_RSIZE, G_BPM};
     uint32_t r = 12345, i, k, s;
     double pk = 0;
@@ -779,7 +975,7 @@ static void t_fuzz(void)
     TDRUM->p[P_SLEN] = 16, transport_req = 1, song.master_q12 = 4096;
 #define RND(n) ((r = r * 1664525u + 1013904223u) >> 8) % (n)
     for (s = 0; s < 400u; s++) {
-        uint32_t g = G[RND(17)];
+        uint32_t g = G[RND(23)];
         song.g[g] = (int16_t)(GP[g].min + (int32_t)(RND((uint32_t)(GP[g].max - GP[g].min + 1))));
         k = RND(NTRK);
         trk[k].p[P_ITYPE] = (int16_t)(RND(4) ? IT_SUB : RND(IT_N));
@@ -802,8 +998,8 @@ static void t_fuzz(void)
 }
 int main(void)
 {
-    static void (*const T[])(void) = {t_tape, t_tape_silent, t_torev, t_throw, t_cut, t_sends, t_air, t_sub, t_sub_mix, t_drone, t_drone_part, t_smash, t_wobble, t_church,
-                                      t_church_switch, t_width, t_glue, t_temper, t_spring, t_fuzz};
+    static void (*const T[])(void) = {t_tape, t_tape_held, t_tape_bass, t_tape_silent, t_torev, t_throw, t_cut, t_sends, t_air, t_sub, t_sub_mix, t_drone, t_drone_part, t_smash, t_wobble, t_church,
+                                      t_church_switch, t_width, t_glue, t_temper, t_spring, t_eq, t_hear, t_warble, t_age, t_fuzz};
     uint32_t i;
     int bad = 0;
     for (i = 0; i < sizeof T / sizeof T[0]; i++) {

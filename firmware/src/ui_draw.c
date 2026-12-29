@@ -366,19 +366,6 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
     }
 }
 
-UI_SMALL static void graph_fx(const track_t *t, uint16_t c)
-{
-    uint32_t i;
-    for (i = 0; i < 4u; i++) {
-        int32_t h = t->p[P_DIST + i] * 80 / 127, x = (int32_t)i * 60 + 28;
-        cv_rect(x, 10, 1, 80, C_LINE);
-        cv_rect(x, 90 - h, 1, h, c);
-        cv_rect(x - 3, 90 - h, 7, 1, c);
-    }
-}
-/* SLICER page: the pattern's 16 steps, a 'x' step a full bar; a '.' step: GATE a bar as high as
- * it stays open (DEPTH), STUT hatched (it repeats the last 'x'); the step playing underlined.
- * Grey when the SLICER is OFF. */
 UI_SMALL static void graph_slicer(const track_t *t, uint16_t c)
 {
     uint32_t i, pat = sl_pattern(t), mode = (uint32_t)t->p[P_SLCR], cur = sl[t - trk].idx;
@@ -775,9 +762,6 @@ UI_SMALL static void draw_graph(void)
         case GR_SCALE:
             graph_scale(t, c);
             break;
-        case GR_FX:
-            graph_fx(t, c);
-            break;
         case GR_SLCR:
             graph_slicer(t, c);
             break;
@@ -825,7 +809,7 @@ UI_SMALL static uint32_t page_pos(uint32_t *n)
     uint32_t i, k = 0;
     *n = 0;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == pg->fam && (i == ui.page || (page_shown(&PAGES[i]) && PAGES[i].scope != SC_SONG &&
+        if (PAGES[i].fam == pg->fam && PAGES[i].grp == pg->grp && (i == ui.page || (page_shown(&PAGES[i]) && PAGES[i].scope != SC_SONG &&
                                                          PAGES[i].scope != SC_DRUM))) {
             (*n)++;
             if (i == ui.page)
@@ -910,6 +894,33 @@ UI_SMALL static void draw_foot(void)
     }
     cv_text(236 - text_w(&FONT_S, ti), 20, &FONT_S, ti, C_GRAY);
     cv_blit(0, Y_FOOT);
+}
+/* knob c of a page as it reads: its label, value and unit, its place between its ends (0..1000, -1 no gauge), its icon
+ * (ICON_NONE: a reading, not a setting). 0: nothing there */
+UI_SMALL static int page_cell(const page_t *pg, uint32_t c, char *val, const char **label, const char **unit, int32_t *ratio, uint32_t *icon)
+{
+    int16_t *vp;
+    int glob;
+    const param_desc_t *d = page_desc(pg, c, &vp);
+    if (!d || !d->label || d->label[0] == '-')
+        return 0;
+    *label = d->label, *ratio = -1, *icon = ICON_NONE;
+    if (page_id(pg, c, &glob) == G_INFO && glob) {
+        if (!usb.config) {                               /* not connected: the USB status instead of the CPU (2.4) */
+            str_cpy(val, !usb.up ? "OFF" : usb.setups ? "ENUM" : usb.sof_seen ? "BUS" : "WAIT", 12);
+            *label = *unit = "USB";
+        } else {
+            fmt_int(val, (int32_t)(song.cpu_q8 * 100u / 256u));
+            *unit = "%";
+        }
+        return 1;
+    }
+    if (pg->scope == SC_GLOBAL && (pg->id[c] & 0x80u))
+        *label = "SEND";                                 /* (PT: what the selected track gives) */
+    param_format(d, *vp, val, unit);
+    *ratio = d->fmt == F_ENUM && d->max < 2 ? -1 : RATIO(d, *vp);
+    *icon = param_icon(d, *vp);
+    return 1;
 }
 UI_SMALL static void draw_columns(void)
 {
@@ -1010,34 +1021,101 @@ UI_SMALL static void draw_columns(void)
         return;
     }
     for (c = 0; c < 4u; c++) {
-        int16_t *vp;
-        const param_desc_t *d = page_desc(cur_page(), c, &vp);
-        if (cur_page()->graph == GR_SLOTS && c == 1u) {   /* 2.6: ERASE, lit while the slot holds a project */
+        const char *label;
+        int32_t ratio;
+        uint32_t icon;
+        if (cur_page()->graph == GR_SLOTS && c == 1u)    /* 2.6: ERASE, lit while the slot holds a project */
             draw_column(1, "ERASE", "--", "", project_used((uint32_t)song.g[G_SLOT] - 1u) ? C_HI : C_DIM, -1, ICON_AUTO);
-            continue;
-        }
-        if (!d || !d->label || d->label[0] == '-') {
+        else if (!page_cell(cur_page(), c, val, &label, &unit, &ratio, &icon))
             draw_column(c, "", "", "", C_HI, -1, ICON_AUTO);
-            continue;
-        }
-        if (cur_page()->id[c] == G_INFO && cur_page()->scope == SC_GLOBAL && !usb.config) {   /* not connected: the
-                                                       * USB status instead of the CPU (2.4: MIDI is MIDI OUT, ROUT is IN) */
-            str_cpy(val, !usb.up ? "OFF" : usb.config ? "MIDI" : usb.setups ? "ENUM" : usb.sof_seen ? "BUS" : "WAIT", 12);
-            unit = "USB";
-            draw_column(c, "USB", val, unit, C_HI, -1, ICON_AUTO);
-            continue;
-        }
-        if (cur_page()->id[c] == G_INFO && cur_page()->scope == SC_GLOBAL) {
-            fmt_int(val, (int32_t)(song.cpu_q8 * 100u / 256u));
-            unit = "%";
-        } else {
-            param_format(d, *vp, val, &unit);
-        }
-        draw_column(c, d->label, val, unit, VAL(c), d->fmt == F_ENUM && d->max < 2 ? -1 : RATIO(d, *vp),
-                    param_icon(d, *vp));
+        else
+            draw_column(c, label, val, unit, icon == ICON_NONE ? C_HI : VAL(c), ratio, icon == ICON_NONE ? ICON_AUTO : icon);
     }
 }
 
+/* ---- SPOOL 1.1: a group of pages on one screen, a row each: every value of the group in sight, the four knobs' own in
+ * colour. Under them the value being turned, large, or the button's other groups. Nothing is drawn twice */
+#define Y_ROWS 22
+#define H_ROWS 140
+UI_SMALL static uint32_t group_rows(uint8_t r[4])        /* the pages on the screen; 0: this page has one of its own */
+{
+    const page_t *pg = cur_page();
+    uint32_t i, n = 0;
+    if (ui.home || !pg->grp || (pg->graph != GR_NONE && pg->graph != GR_INS) || (is_drum(TSEL) && !page_for_drum(pg)))
+        return 0;
+    for (i = 0; i < NPAGES && n < 4u; i++)
+        if (PAGES[i].grp == pg->grp && page_shown(&PAGES[i]))
+            r[n++] = (uint8_t)i;
+    return n > 1u ? n : 0;
+}
+UI_SMALL static void draw_rows(const uint8_t *r, uint32_t n)
+{
+    static uint32_t was[5];
+    uint32_t k, c, h, i, g, hot = ui.hot_t;    /* (whatever ZOOM is: the space is free) */
+    int32_t ht = H_ROWS / (int32_t)n, y = n > 3u ? 0 : n > 2u ? 5 : 14, x, ratio;
+    char val[12];
+    const char *label, *unit;
+    uint32_t icon;
+    for (k = 0; k < n; k++) {
+        const page_t *pg = &PAGES[r[k]];
+        int cur = r[k] == ui.page;
+        for (c = 0, h = (uint32_t)cur + 7u; c < 4u; c++)
+            h = page_cell(pg, c, val, &label, &unit, &ratio, &icon)
+                    ? str_hash(str_hash(str_hash(h + (uint32_t)(ratio * 47 / 1000), label), val), unit) + (cur && VAL(c) == C_WHITE) : h * 31u;
+        if (!ui.force && h == was[k])
+            continue;
+        was[k] = h;
+        cv_begin(240, (uint32_t)ht, C_BLACK);
+        if (cur) {
+            cv_rect(0, 0, 240, ht - 1, C_LINE);
+            cv_rect(0, 0, 2, ht - 1, C_WHITE);
+        }
+        for (c = 0; c < 4u; c++) {
+            x = (int32_t)c * 60 + 5;
+            if (!page_cell(pg, c, val, &label, &unit, &ratio, &icon)) {
+                if (c == 3u) {                           /* a knob to spare: the row's name */
+                    str_cpy(val, pg->title, 8);
+                    cv_text(237 - text_w(&FONT_S, val), y + 7, &FONT_S, val, cur ? C_GRAY : C_DIM);
+                }
+                continue;
+            }
+            cv_text(x, y, &FONT_S, label, cur ? TE_COL[c] : C_GRAY);
+            i = (uint32_t)cv_text(x, y + 15, &FONT_S, val, cur ? (VAL(c) == C_WHITE ? C_WHITE : C_HI) : C_GRAY);
+            if ((int32_t)i + 2 + text_w(&FONT_S, unit) <= x + 55)
+                cv_text((int32_t)i + 2, y + 15, &FONT_S, unit, cur ? C_GRAY : C_DIM);
+            if (ratio >= 0) {
+                cv_rect(x, y + 31, 48, 1, cur ? C_DIM : C_LINE);
+                cv_rect(x, y + 30, 1 + ratio * 47 / 1000, 2, cur ? TE_COL[c] : C_DIM);
+            }
+        }
+        cv_blit(0, Y_ROWS + k * (uint32_t)ht);
+    }
+    hot = hot && page_cell(cur_page(), ui.hot_col & 3u, val, &label, &unit, &ratio, &icon);
+    h = hot ? str_hash(str_hash(str_hash(ui.hot_col + 3u, label), val), unit) : cur_page()->grp;
+    if (!ui.force && h == was[4])
+        return;
+    was[4] = h;
+    cv_begin(240, 36, C_BLACK);
+    if (hot) {
+        cv_text(5, 11, &FONT_S, label, TE_COL[ui.hot_col & 3u]);
+        x = cv_text(60, 0, &FONT_L, val, C_WHITE);
+        cv_text(x + 4, 14, &FONT_S, unit, C_GRAY);
+    } else {                                             /* the button's screens: where it goes on to */
+        for (i = 0, x = 5, g = 0xFFu; i < NPAGES; i++) {
+            const page_t *pg = &PAGES[i];
+            if (pg->fam != cur_page()->fam || !page_shown(pg) || (pg->grp && pg->grp == g))
+                continue;
+            g = pg->grp;
+            label = g ? N_PG[g] : pg->title;
+            c = (uint32_t)text_w(&FONT_S, label);
+            if (g == cur_page()->grp)
+                cv_rect(x, 9, (int32_t)c + 10, 18, C_HI);
+            cv_text(x + 5, 10, &FONT_S, label, g == cur_page()->grp ? C_BLACK : C_GRAY);
+            x += (int32_t)c + 18;
+        }
+    }
+    cv_blit(0, Y_ROWS + H_ROWS + 1);
+}
 
 /* the UI's timers, once a frame whatever the screen (a message, the BPM highlight, an armed GO, the
  * white value of the knob just turned) */
@@ -1146,14 +1224,30 @@ UI_SMALL static void ui_draw(void)
         return;
     }
     cursor_fix();
-    if (ui.force)
-        draw_frame();
-    felucca_dbg.stage = 3;
-    draw_head();
-    felucca_dbg.stage = 4;
-    draw_columns();
-    felucca_dbg.stage = 5;
-    draw_graph();
+    {
+        static uint8_t rows_was;
+        uint8_t r[4];
+        uint32_t n = group_rows(r);
+        if (n != rows_was) {                             /* (another track on the same page) */
+            rows_was = (uint8_t)n;
+            ui.force = 1;
+        }
+        if (ui.force) {
+            draw_frame();
+            if (n)
+                lcd_fill(0, H_HEAD + 1, 240, Y_FOOT - H_HEAD - 3, C_BLACK);
+        }
+        felucca_dbg.stage = 3;
+        draw_head();
+        felucca_dbg.stage = 4;
+        if (n) {
+            draw_rows(r, n);
+        } else {
+            draw_columns();
+            felucca_dbg.stage = 5;
+            draw_graph();
+        }
+    }
     ui_timers();
     felucca_dbg.stage = 6;
     draw_foot();

@@ -179,7 +179,16 @@ int main(int argc, char **argv)
     go_home(); ui.force = 1; frame(); ppm("page-tracks");
     open_family(FAM_ENV); ui.force = 1; ui.hot_col = 1; ui.hot_t = 30; frame(); ppm("page-env");
     open_family(FAM_ARP); ui.force = 1; frame(); ppm("page-arp");
-    check(big_page(cur_page()) && !strcmp(cur_page()->title, "ARP"), "ARP (2.7.2): page 1 shows its values large, as ARP 2");
+    {
+        uint8_t r[4];
+        check(group_rows(r) == 2u && !strcmp(PAGES[r[0]].title, "ARP") && !strcmp(PAGES[r[1]].title, "ARP 2"), "ARP (SPOOL 1.1): its two pages on one screen");
+    }
+    {   /* (SPOOL 1.1: the DRONE's list had no end: names from beyond it) */
+        const param_desc_t *d = ins_desc(IT_DRONE, 0);
+        uint32_t k = 0;
+        while (k < 9u && d->names[k]) k++;
+        check(!strcmp(d->label, "TUNE") && k == 8u, "INSERT DRONE: TUNE has its eight names and no more");
+    }
     {   /* 2.7.2 (a YouTube comment): FX > FILTER on the drum track: the track's filter, not "DRUM TRACK" */
         uint32_t j, sel = song.sel;
         int16_t f0 = TDRUM->p[P_TFLT];
@@ -192,6 +201,22 @@ int main(int argc, char **argv)
         check(TDRUM->p[P_TFLT] == f0 + 5, "FX > FILTER on the drum track: KNOB 1 turns the drum track's FILT");
         TDRUM->p[P_TFLT] = f0; song.sel = (uint8_t)sel; ui.lock_par = lp; go_home(); frame();
     }
+    {   /* SPOOL: FX > ECHO turned up while the track sends the echo nothing: it says so */
+        uint32_t j, sel = song.sel;
+        int16_t d0 = trk[0].p[P_DLY];
+        int a, b, c;
+        for (j = 0; j < NPAGES; j++) if (!strcmp(PAGES[j].title, "TAPE")) break;
+        song.sel = 0; trk[0].p[P_DLY] = 0;
+        ui.page = (uint8_t)j; ui.home = 0; ui.force = 1; frame();
+        ui.msg_t = 0; encs[panel.enc[EN_K1]] = 2; frame();
+        a = ui.msg_t && !strcmp(ui.msg, "NO ECHO: SEND IS 0"); ppm("page-dub-hint");
+        trk[0].p[P_DLY] = 40; ui.msg_t = 0; encs[panel.enc[EN_K2]] = 2; frame();
+        b = !ui.msg_t && song.g[G_DTAPE] && song.g[G_DWARB];
+        song.sel = TRK_DRUM; frame(); ui.msg_t = 0; encs[panel.enc[EN_K1]] = 2; frame();
+        c = ui.msg_t && !strcmp(ui.msg, "NO ECHO: SEND IS 0");
+        check(a && b && c, "FX > ECHO: TAPE / WARBL say when the track sends the echo nothing");
+        song.g[G_DTAPE] = song.g[G_DWARB] = 0; trk[0].p[P_DLY] = d0; song.sel = (uint8_t)sel; ui.msg_t = 0; go_home(); frame();
+    }
     open_family(FAM_EDIT); ui.force = 1; frame(); ppm("page-edit");
     open_family(FAM_FX); ui.force = 1; frame(); ppm("page-fx");
     open_family(FAM_SEQ); ui.force = 1; frame(); ppm("page-step");
@@ -200,30 +225,30 @@ int main(int argc, char **argv)
     open_family(FAM_SCL); ui.force = 1; frame(); ppm("page-scale");
     {   /* (2.4) GLO > SYSTEM: KNOB 1 is MIDI OUT (KEYS / SEQ), shown as such; the USB status in the third column */
         uint32_t i, m0 = (uint32_t)song.g[G_MIDI];
-        for (i = 0; i < NPAGES; i++) if (!strcmp(PAGES[i].title, "SYSTEM")) break;
+        for (i = 0; i < NPAGES; i++) if (!strcmp(PAGES[i].title, "MIDI 2")) break;    /* (SPOOL 1.1: only there) */
         open_family(FAM_GLO); ui.page = (uint8_t)i; ui.fam_last[FAM_GLO] = (uint8_t)i; page_entered(); ui.force = 1; frame();
         song.g[G_MIDI] = 0; ui.force = 1; frame();
-        encs[panel.enc[EN_K1]] = 1; frame();
-        check(i < NPAGES && song.g[G_MIDI] == 1, "GLO > SYSTEM: KNOB 1 sets MIDI = SEQ");
+        encs[panel.enc[EN_K3]] = 1; frame();
+        check(i < NPAGES && song.g[G_MIDI] == 1, "GLO > MIDI 2: KNOB 3 sets MIDI = SEQ");
         {
             char val[12]; const char *unit = "";
-            int16_t *vp; const param_desc_t *d = page_desc(cur_page(), 0, &vp);
+            int16_t *vp; const param_desc_t *d = page_desc(cur_page(), 2, &vp);
             param_format(d, *vp, val, &unit);
-            check(d && !strcmp(d->label, "OUT") && !strcmp(val, "SEQ"), "GLO > SYSTEM: the first column reads OUT SEQ (MIDI OUT)");
+            check(d && !strcmp(d->label, "OUT") && !strcmp(val, "SEQ"), "GLO > MIDI 2: the third column reads OUT SEQ (MIDI OUT)");
         }
         ui.force = 1; frame(); ppm("page-system");
-        {   /* (2.4) KNOB 3: IN = CLOCK (notes ignored), kept in the settings word; back to NOTES */
+        {   /* (2.4) KNOB 1: IN = CLOCK (notes ignored), kept in the settings word; back to NOTES */
             int16_t r0 = song.g[G_ROUTE];
-            int16_t *vp; const param_desc_t *d = page_desc(cur_page(), 2, &vp);
+            int16_t *vp; const param_desc_t *d = page_desc(cur_page(), 0, &vp);
             char val[12]; const char *unit = "";
-            encs[panel.enc[EN_K3]] = 1; frame();
+            encs[panel.enc[EN_K1]] = 1; frame();
             param_format(d, *vp, val, &unit);
-            check(song.g[G_ROUTE] == 1 && !strcmp(d->label, "IN") && !strcmp(val, "CLOCK"), "GLO > SYSTEM: KNOB 3 sets IN = CLOCK");
+            check(song.g[G_ROUTE] == 1 && !strcmp(d->label, "IN") && !strcmp(val, "CLOCK"), "GLO > MIDI 2: KNOB 1 sets IN = CLOCK");
             lights_min = 1;
             check((lights_word() >> 15 & 1u) == 1u, "IN = CLOCK kept in the settings word (bit 15)");
             lights_from_word(lights_word() & ~(1u << 15));
             check(lights_min == 0u, "IN read back from the settings word");
-            encs[panel.enc[EN_K3]] = 12; frame();             /* (2.6) on to CH 12 */
+            encs[panel.enc[EN_K1]] = 12; frame();             /* (2.6) on to CH 12 */
             param_format(d, *vp, val, &unit);
             lights_min = (uint8_t)song.g[G_ROUTE];
             {
@@ -235,7 +260,7 @@ int main(int argc, char **argv)
                 lights_from_word(w & ~(31u << 21));
                 check(lights_min == 0u, "2.6: a settings word from 2.5 (no channel bits): IN = NOTES");
             }
-            encs[panel.enc[EN_K3]] = -13; frame();
+            encs[panel.enc[EN_K1]] = -13; frame();
             song.g[G_ROUTE] = r0;
         }
         song.g[G_MIDI] = (int16_t)m0; go_home(); frame();
@@ -463,6 +488,7 @@ int main(int argc, char **argv)
      * KNOB 1 still edits the note, OCT- clears nudge and locks; PRESETS / ALGORITHM browse nothing meanwhile */
     check(ui.lock_par == P_ED_FLT, "the lock parameter starts as ENV > FLT");
     song.sel = 0; go_home(); frames(16);              /* (KNOB 1..4 quiet ~250 ms after a layer: #39) */
+    ui.fam_last[FAM_FX] = 0;
     open_family(FAM_FX); frame();                     /* the FX page: KNOB 1 = DIST */
     encs[panel.enc[EN_K1]] = 2; frame();
     check(ui.lock_par == P_DIST && trk[0].p[P_DIST] > 0, "a sound knob turned (FX > DIST): the lock parameter");
@@ -925,11 +951,11 @@ int main(int argc, char **argv)
                 k3 = page_pos(&n3);
             open_family(FAM_SEQ); frame();            /* (round to STEP again: SEQ opens there, as before) */
             go_home(); frame();
-            open_family(FAM_GLO); frame();
-            (void)page_pos(&n);                       /* GLO: its eleven pages (SPOOL: FEEL, TUNING) */
+            ui.fam_last[FAM_GLO] = 0; open_family(FAM_GLO); frame();
+            (void)page_pos(&n);                       /* GLO: the rows of its screen (SPOOL 1.1): TIME has three */
             go_home(); frame();
             ui.menu = (uint8_t)menu0, ui.menu_sel = (uint8_t)sel0, ui.force = 1; frame();
-            ok &= k1 == 1u && n1 == 2u && k2 == 2u && n2 == 2u && k3 == 3u && n3 == 3u && n == 11u;
+            ok &= k1 == 1u && n1 == 2u && k2 == 2u && n2 == 2u && k3 == 3u && n3 == 3u && n == 3u;
             if (!ok)
                 printf("ui:   counter: STEP %u/%u PATTERN %u/%u SONG %u/%u GLO /%u\n", k1, n1, k2, n2, k3, n3, n);
             check(ok, "page counter (2.7): as SELECT walks them: STEP 1/2, PATTERN 2/2 (SONG, its own screen, not counted)");
@@ -1212,29 +1238,91 @@ int main(int argc, char **argv)
         check(!strcmp(PT(), "LFO 2"), "SELECT left: the page before");
         SEL(-1);
         check(!strcmp(PT(), "LFO"), "SELECT left: LFO");
-        tap(B_FX); SEL(1);
-        check(!strcmp(PT(), "FILTER"), "SELECT on FX: next page, the track FILTER");
-        TSEL->p[P_TFLT] = -32; ui.force = 1; frames(2); ppm("page-filter");
-        check(!strcmp(ui.big_l[0], "FILT") && !strcmp(ui.big_v[0], "LP50") && !ui.big_l[1][0],
-              "FILTER page: its one value drawn large (LP50 %)");
-        {   /* the big value in the graph strip: white pixels in the middle of the screen */
-            uint32_t x, y, lit = 0;
-            for (y = Y_GRAPH + 30; y < Y_GRAPH + 90; y++)
-                for (x = 40; x < 200; x++)
-                    lit += screen[y * 240u + x] != 0;
-            check(lit > 300u, "FILTER page: the graph strip shows it");
+        tap(B_FX); SEL(-12); SEL(2);
+        check(!strcmp(PT(), "FILTER"), "SELECT on FX: down its rows, FX, INSERT, the track FILTER");
+        ui.hot_t = 0; frames(2);
+        {   /* (SPOOL 1.1) a knob turned: its value large under the rows */
+            uint32_t x, y, lit = 0, was = 0;
+            int16_t f0 = TSEL->p[P_TFLT];
+            for (y = Y_ROWS + H_ROWS; y < Y_ROWS + H_ROWS + 36; y++)
+                for (x = 60; x < 124; x++) was += screen[y * 240u + x] == C_WHITE;
+            uint8_t zoom0 = settings.zoom;
+            settings.zoom = 0;                          /* (ZOOM off, as an FM-1 comes: it shows all the same) */
+            encs[panel.enc[EN_K1]] = -2; frame(); ppm("page-filter");
+            settings.zoom = zoom0;
+            for (y = Y_ROWS + H_ROWS; y < Y_ROWS + H_ROWS + 36; y++)
+                for (x = 60; x < 124; x++) lit += screen[y * 240u + x] == C_WHITE;
+            check(TSEL->p[P_TFLT] < f0 && !was && lit > 200u, "FILTER, a row of FX > TRACK: turned, its value large under the rows");
+            TSEL->p[P_TFLT] = f0;
         }
-        TSEL->p[P_TFLT] = 0;
         SEL(12);
-        check(!strcmp(PT(), "SPACE"), "SELECT on FX: on to the last page, SPACE");
-        SEL(-2);
-        check(!strcmp(PT(), "REV/CHO"), "SELECT on FX: back over CHURCH to REV/CHO");
+        check(!strcmp(PT(), "CHORUS"), "SELECT on FX: on to the last row of the last group, CHORUS");
+        SEL(-3);
+        check(!strcmp(PT(), "ROOM"), "SELECT on FX: back up the ROOM screen to its first row");
         SEL(-1);
-        check(!strcmp(PT(), "DUB"), "SELECT on FX: DUB, after DLY");
+        check(!strcmp(PT(), "DUB"), "SELECT on FX: and over its edge, to the last row of ECHO");
+        tap(B_FX);
+        check(!strcmp(PT(), "ROOM"), "FX again: the next screen, ROOM, not the next row");
+        tap(B_FX);
+        check(!strcmp(PT(), "FX"), "FX again: round to the first, TRACK");
+        tap(B_FX);
+        check(!strcmp(PT(), "ECHO"), "FX again: ECHO, with the track's SEND on KNOB 1");
         tap(B_EDIT); SEL(-9);
         check(!strcmp(PT(), "EDIT 1"), "SELECT on EDIT: back to the first page");
+        SEL(3);
+        check(!strcmp(PT(), "VOICE 2"), "SELECT on EDIT: down to VOICE 2, the last row of SOUND");
         SEL(9);
-        check(!strcmp(PT(), "VOICE 2"), "SELECT on EDIT: up to VOICE 2");
+        check(!strcmp(PT(), "FILTER"), "SELECT on EDIT: then ANALOG's FILTER");
+        tap(B_ARP); SEL(-9);
+        tap(B_ARP);
+        check(!strcmp(PT(), "ARP 2"), "ARP, one screen: the button steps its rows");
+        tap(B_ARP);
+        check(!strcmp(PT(), "ARP"), "  and round");
+        {   /* the sends in ECHO and ROOM are the selected track's own; the drums': theirs */
+            uint32_t j, sel = song.sel, pg;
+            int16_t d0 = trk[1].p[P_DLY], r0 = song.g[G_DRREV], e0 = song.g[G_DRDLY], c0 = trk[1].p[P_CHOR];
+            int ok, glob;
+            for (pg = 0; pg < NPAGES; pg++) if (!strcmp(PAGES[pg].title, "ECHO")) break;
+            song.sel = 1; ui.home = 0; ui.page = (uint8_t)pg; page_entered(); frame();
+            encs[panel.enc[EN_K1]] = 3; frame();
+            ok = trk[1].p[P_DLY] > d0 && song.g[G_DRDLY] == e0 && ui.lock_par == P_DLY;
+            song.sel = TRK_DRUM; frame(); encs[panel.enc[EN_K1]] = 3; frame();
+            ok &= song.g[G_DRDLY] > e0 && ui.lock_par == P_DLY && trk[1].p[P_CHOR] == c0;
+            for (pg = 0; pg < NPAGES; pg++) if (!strcmp(PAGES[pg].title, "ROOM")) break;
+            ui.page = (uint8_t)pg; page_entered(); frame(); encs[panel.enc[EN_K1]] = 3; frame();
+            ok &= song.g[G_DRREV] > r0;
+            for (pg = 0; pg < NPAGES; pg++) if (!strcmp(PAGES[pg].title, "CHORUS")) break;
+            ok &= page_id(&PAGES[pg], 0, &glob) == 0xFFu;  /* (the drums have none) */
+            ui.page = (uint8_t)pg; page_entered(); frame(); encs[panel.enc[EN_K1]] = 3; frame();
+            check(ok, "ECHO, ROOM: KNOB 1 is the selected track's own send (a lock parameter), the drums' on the drum track");
+            trk[1].p[P_DLY] = d0, song.g[G_DRREV] = r0, song.g[G_DRDLY] = e0;
+            /* every screen of rows, every track, knobs turned: what is redrawn is what a full redraw shows */
+            static uint16_t shot[240 * 240];
+            uint32_t bad = 0, screens = 0, t, c;
+            uint8_t rows[4];
+            uint8_t zoom0 = settings.zoom;
+            static song_t keep; static track_t kt[NTRK];
+            memcpy(&keep, (void *)&song, sizeof keep), memcpy(kt, trk, sizeof kt);
+            for (t = 0; t < NTRK; t++)
+                for (pg = 0; pg < NPAGES; pg++) {
+                    if (!PAGES[pg].grp || !page_shown(&PAGES[pg]) || PAGES[pg].fam == FAM_SAVE) continue;
+                    song.sel = (uint8_t)t; ui.home = 0; ui.page = (uint8_t)pg; page_entered();
+                    if (!group_rows(rows)) continue;
+                    screens++;
+                    for (c = 0; c < 6u; c++) {
+                        settings.zoom = c & 1u; encs[panel.enc[EN_K1 + (c * 7u + pg) % 4u]] = c < 3u ? 1 : -2; frames(2);   /* (2: a MIDI channel in use is passed over) */
+                        for (j = Y_ROWS * 240u; j < 200u * 240u; j++) shot[j] = screen[j];
+                        ui.force = 1; ui.hot_t += ui.hot_t > 0; frame();
+                        for (j = Y_ROWS * 240u; j < 200u * 240u; j++)
+                            if (shot[j] != screen[j] && !bad++)
+                                printf("ui:   rows: %s, track %u, turn %u, at %u,%u\n", PAGES[pg].title, t + 1u, c, j % 240u, j / 240u);
+                    }
+                }
+            memcpy((void *)&song, &keep, sizeof keep), memcpy(trk, kt, sizeof kt);
+            printf("ui:   rows: %u screens turned, %u pixels differ from a full redraw\n", screens, bad);
+            check(screens > 60u && !bad, "SPOOL 1.1: every row redrawn when its values change, on every track");
+            settings.zoom = zoom0; song.sel = (uint8_t)sel; ui.hot_t = 0; ui.msg_t = 0; go_home(); ui.force = 1; frame();
+        }
         tap(B_SEQ); SEL(9);
         check(!strcmp(PT(), "PATTERN"), "SELECT on SEQ: STEP <-> PATTERN, not into the SONG screen");
         tap(B_ENV);

@@ -67,7 +67,7 @@ static void ex_dub(void)
         dr(0, "x.......x.x....."); dr(2, "....x.......x..."); dr(4, "x.xxx.x.x.xxx.x."); trk[2].p[P_LEVEL] = 84;
         G(DTIME) = 6; song.sel = 2;                              /* the flute: FX + OCT+ throws it */
         if (a) {
-            G(DTAPE) = 80, G(DREV) = 60, G(DCUT) = 1, G(THROW) = 1, G(DFDBK) = 72, G(DMIX) = 100, G(RTYPE) = 2, G(DRDLY) = 50, G(DRREV) = 40;
+            G(DTAPE) = 80, G(DWARB) = 32, G(DAGE) = 40, G(EQLO) = -24, G(DREV) = 60, G(DCUT) = 1, G(THROW) = 1, G(DFDBK) = 72, G(DMIX) = 100, G(RTYPE) = 2, G(DRDLY) = 50, G(DRREV) = 40;
             drum_noecho = 1u << 0 | 1u << 4; trk[1].p[P_DLY] = 85; trk[1].p[P_REV] = 60; trk[2].p[P_DLY] = 60; trk[0].p[P_DLY] = 0; insert(1, 12, 60, 40, 70, 127);
         }
     }
