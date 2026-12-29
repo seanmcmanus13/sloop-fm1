@@ -383,7 +383,7 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
     uint32_t beat = clk_beat, k, playing = song.playing;
     uint32_t sig = studio_hash((uint32_t)song.g[G_BPM] * 7u + playing * 3u + (song.rec != 0) * 1999u +
                                (playing ? beat * 131u + TSEL->seq_idx * 7919u : 0u) + (uint32_t)song.g[G_CLOCK] * 77u +
-                               arrangement_enabled * 5u + (ui.bpm_t != 0) * 104729u + song.solo * 37u, title);
+                               arrangement_enabled * 5u + (ui.bpm_t != 0) * 104729u + song.solo * 37u + (uint32_t)song.g[G_DOUT] * 15013u, title);
     sig = sig * 31u + tc;
     sig = sig * 31u + (uint32_t)(sect + 1) * 211u;    /* (2.7.2) the section A..D badge */
     if (!ui.force && sig == *cache)
@@ -418,6 +418,8 @@ UI_SMALL static void te_header(const char *title, uint16_t tc, uint32_t *cache, 
         }
         if (song.solo)
             cv_text(236 - text_w(&FONT_S, "solo"), 22, &FONT_S, "solo", C_WHITE);
+        if (song.g[G_DOUT])                            /* SPOOL: FX > ECHO > HEAR holds something back: why it is silent */
+            cv_text(song.solo ? 160 : 204, 22, &FONT_S, N_DOUT[song.g[G_DOUT]], TE_COL[1]);
     }
     cv_rect(0, 39, 240, 1, TE_G1);
     cv_blit(0, 0);

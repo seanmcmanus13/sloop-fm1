@@ -201,6 +201,18 @@ int main(int argc, char **argv)
         check(TDRUM->p[P_TFLT] == f0 + 5, "FX > FILTER on the drum track: KNOB 1 turns the drum track's FILT");
         TDRUM->p[P_TFLT] = f0; song.sel = (uint8_t)sel; ui.lock_par = lp; go_home(); frame();
     }
+    {   /* SPOOL 1.1: HEAR = DRY / ECHO is said in the header, on TRACKS and on the pages */
+        uint32_t q, i, n[4];
+        for (q = 0; q < 4u; q++) {
+            song.g[G_DOUT] = q & 1u ? 2 : 0;
+            if (q < 2u) go_home(); else if (q == 2u) open_family(FAM_ENV);
+            ui.msg_t = 0; frames(2);
+            for (i = 0, n[q] = 0; i < (q < 2u ? 40u : 20u) * 240u; i++) n[q] += screen[i] == swap16(TE_COL[1]);
+            ppm(q == 1u ? "hear-tracks" : q == 3u ? "hear-page" : "hear-off");
+        }
+        check(n[1] > n[0] + 20u && n[3] > n[2] + 20u, "HEAR = ECHO: the header says so, on TRACKS and on the pages");
+        song.g[G_DOUT] = 0; ui.fam_last[FAM_ENV] = 0; go_home(); frame();
+    }
     {   /* SPOOL: FX > ECHO turned up while the track sends the echo nothing: it says so */
         uint32_t j, sel = song.sel;
         int16_t d0 = trk[0].p[P_DLY];

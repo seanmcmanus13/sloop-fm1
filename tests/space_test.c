@@ -950,6 +950,16 @@ static void t_age(void)
     song.g[G_DAGE] = 0;
     pos = 0, buses(FS * 2, 300, 1500, 1, 0);
     check(!tape_on() && !tape.dg, "  off: the clean echo again");
+    for (k = 0, w = 0, hi[0] = 0; k < 40u; k++) {          /* turned off at any moment, in a dropout too: no jump */
+        globals();
+        song.g[G_DMIX] = 127, song.g[G_DFDBK] = 0, song.g[G_DAGE] = 127, tape.rnd = k * 7919u;
+        pos = 0, buses(FS * 2u + k * 640u, 300, 4000, 1, 0);
+        song.g[G_DAGE] = 0;
+        pos = 0, buses(FS, 300, 4000, 1, 0);
+        hi[1] = click_of(outl, 0, pos), hi[0] = hi[1] > hi[0] ? hi[1] : hi[0], w += tape.dg != 0;
+    }
+    printf("  age: off at 40 moments: worst step %.0f, %u left in a dropout\n", hi[0], w);
+    check(!w && hi[0] < 150, "  off in the middle of a dropout: no click");
     globals();                                             /* FDBK full, all of it on: bounded, and gone when FDBK comes down */
     song.g[G_DAGE] = 127, song.g[G_DWARB] = 127, song.g[G_DTAPE] = 127, song.g[G_DFDBK] = 127, song.g[G_EQLO] = song.g[G_EQMID] = song.g[G_EQHI] = 63;
     pos = 0, buses(FS * 12, 220, 16000, 1, 0);

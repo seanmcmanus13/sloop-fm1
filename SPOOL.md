@@ -8,7 +8,7 @@ The new parts do three things. They make the effects playable: an echo that bend
 
 Everything SLOOP does is still here and works the same way, so [SLOOP.md](SLOOP.md) and [GUIDE.md](GUIDE.md) still apply, except for where some pages are: see [Finding your way](#finding-your-way-one-screen-per-job). This page covers only what is new.
 
-> **Status: runs on an FM-1.** It has been installed on one FM-1 and works there. The rest of its testing is on computers. Save a backup before you install it.
+> **Status: 1.1 is new.** SPOOL 1.0 runs on a real FM-1. 1.1 has passed all its tests on computers, but nobody has confirmed it on an FM-1 yet. Save a backup before you install it.
 
 > **Nothing changes until you turn it on.** With every new setting where it starts, SPOOL's sound is identical to SLOOP 2.8.5, sample for sample. The one exception is the metronome, which is about half as loud (GLO → TIME → LEVEL).
 
@@ -61,7 +61,7 @@ If you turn TAPE, WARBL, AGE or TOREV up while the track sends nothing, the scre
 - **WARBL** makes the tape's speed wander, so the repeats waver in pitch: a slow seasick swing with a faster flutter on it. Around 30 % is a worn machine. At full it bends by more than half a semitone each way.
 - **AGE** wears the tape out: the echo gets duller, distorts, and drops out for a moment now and then. It adds no hiss.
 - **EQ LO, EQ MID, EQ HI** shape the sound *before* it goes into the echo. The dry sound is not touched. All the way down takes most of that part out, all the way up doubles it. EQ LO at the bottom keeps the bass out of the repeats, a classic dub move. The bands meet around 700 Hz.
-- **HEAR** picks what comes out. **DRY** silences the echo, and it keeps running underneath, so BOTH brings it back mid-phrase. **ECHO** silences the dry sound of every track that sends, and leaves its repeats (and its reverb, if it has some). It is for playing with and for checking your settings: put it back to **BOTH** if tracks seem to be missing.
+- **HEAR** picks what comes out. **DRY** silences the echo, and it keeps running underneath, so BOTH brings it back mid-phrase. **ECHO** silences the dry sound of every track that sends, and leaves its repeats (and its reverb, if it has some). It is for playing with and for checking your settings: put it back to **BOTH** if tracks seem to be missing. While it is not on BOTH, the top of the screen says **DRY** or **ECHO**.
 - **FDBK past about 88 %**, with TAPE up, makes the echo feed itself. It is held at about the level of a sound you play. **To stop a runaway echo, turn FDBK down or press STOP.** After STOP it dies away over some seconds. PLAY, or a turn of FDBK, lets it feed itself again.
 - **TOREV** sends the echo on into the reverb, so each repeat goes further away.
 - **THROW: TRACK** makes the REV / ECHO throws (FX + OCT− / OCT+) catch the selected track only, not the whole mix.
@@ -173,6 +173,8 @@ Your sections, presets, samples and settings from SLOOP 2.8.5 load as they are.
 - **It starts but misbehaves, or doesn't start:** hold **OCT−** alone while switching on (USB RESCUE), then install SLOOP or SPOOL again.
 - **It does nothing at all:** recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).
 - **Notes drop out in a busy mix:** the FM-1 watches its own load and fades out the least important note when it is nearly full. Bounce some parts, or turn off an insert.
+
+**Going back to SPOOL 1.0:** download [spool-1.0.fwsc](https://github.com/seanmcmanus13/spool/raw/1bd3492/docs/firmware/spool-1.0.fwsc) and install it from a terminal, as above, with that file in place of `build/felucca.fwsc`.
 
 **Going back to SLOOP:** install SLOOP 2.8.5 the same way. It opens A–D and does not see E–H. Copy what you need into A–D first.
 

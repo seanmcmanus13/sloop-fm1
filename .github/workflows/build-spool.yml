@@ -5,7 +5,7 @@ name: Build SPOOL
 on:
   workflow_dispatch:
   push:
-    branches: [feature/dub-and-drone]
+    branches: [feature/dub-and-drone, main]
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,11 @@ jobs:
           node-version: "22"
       - name: Python packages
         run: pip install pillow numpy scipy mido
+      - name: The editor's sound preview, and a browser for the offline site's test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lld
+          python3 tools/build_preview.py
+          npm install --no-save --silent playwright && npx playwright install --with-deps chromium
       - name: JieLi's compiler
         run: sh tools/get_toolchain.sh "$HOME/.jieli"
       - name: JieLi's SDK (three files of it; build.py checks their SHA-256)
@@ -41,6 +46,8 @@ jobs:
           path: |
             build/felucca.fwsc
             build/*.map
+            build/felucca.dis
+            build/preview
             build.log
       - name: Tests
         run: |

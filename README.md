@@ -17,7 +17,7 @@ A four-track groovebox firmware with an echo you can play, rooms to play back in
 
 The new parts do three things. They make the effects playable: an echo that bends, wears and feeds back under your hands. They build size: drones, octaves below, and rooms you play a sound back into. And they loosen the timing: drums and tracks that sit ahead of or behind the beat, and loops that change from one pass to the next.
 
-> **Status: runs on an FM-1.** It has been installed on one FM-1 and works there. The rest of its testing is on computers, so save a backup before you install it. You can also try it in your browser first.
+> **Status: 1.1 is new.** SPOOL 1.0 runs on a real FM-1. 1.1 has passed all its tests on computers, but nobody has confirmed it on an FM-1 yet, so save a backup before you install it. You can also try it in your browser first.
 
 > **Nothing changes until you turn it on.** With every new setting where it starts, SPOOL sounds identical to SLOOP 2.8.5, sample for sample. The one exception is the metronome, which is about half as loud.
 
@@ -140,7 +140,7 @@ It has been run on macOS only, and needs a C compiler and Python 3 with Pillow (
 
 ## Install
 
-> **Install at your own risk.** SPOOL is unofficial, experimental firmware, and has been tried on only one FM-1 so far. It could stop your FM-1 from working, erase what is saved on it or affect its warranty. There is no warranty. If you install it, you accept full responsibility for whatever happens.
+> **Install at your own risk.** SPOOL is unofficial, experimental firmware, and only version 1.0 has been tried on a real FM-1, on one unit. It could stop your FM-1 from working, erase what is saved on it or affect its warranty. There is no warranty. If you install it, you accept full responsibility for whatever happens.
 
 **Open the [SPOOL install page](https://seanmcmanus13.github.io/spool/)** in Chrome or Edge on a computer. It walks you through these steps:
 
@@ -164,7 +164,7 @@ python3 tools/fm1_install.py felucca.fwsc
 Or make a local copy of the install page and open **http://localhost:8766/webapp/installer/**:
 
 ```sh
-python3 web/make_site.py felucca.fwsc 1.0 build/site
+python3 web/make_site.py felucca.fwsc 1.1 build/site
 python3 -m http.server 8766 --bind 127.0.0.1 --directory build/site
 ```
 

@@ -93,7 +93,7 @@ static __attribute__((noinline)) void dly_hear(uint32_t n)
         dly_out[i] = mulq16(dly_out[i], (uint32_t)(g + ((d * (int32_t)i) >> CTL_LOG2)) * 2u);
 }
 /* the tape path runs: any of TAPE, WARBL, AGE up, or still on its way down */
-static int tape_on(void) { return tape.k | tape.wb | tape.ag | tape.cut; }
+static int tape_on(void) { return tape.k | tape.wb | tape.ag | tape.cut | tape.dg; }   /* (dg: a dropout on its way out) */
 
 static __attribute__((noinline)) void dly_tape(const int32_t *in, uint32_t n, uint32_t dl, int32_t fb, int32_t col, int32_t dmix)
 {
@@ -114,6 +114,8 @@ static __attribute__((noinline)) void dly_tape(const int32_t *in, uint32_t n, ui
         tape.dt = (int32_t)(tape.rnd >> 17) - 16384;
         tape.dgt = (int32_t)(tape.rnd >> 8 & 255u) * 3 < a * 2 ? a * (int32_t)(tape.rnd >> 24 & 127u) * 2 : 0;
     }
+    if (!a)
+        tape.dgt = 0;
     tape.dr += (tape.dt - tape.dr) >> 7;
     tape.rd = d < 128 && d > -128 ? to : tape.rd + clamp(d >> 7, -(12 << 12), 12 << 12);
     tape.wow += 1714000u, tape.flut += 19634000u;       /* 0.55 and 6.3 Hz, a block at a time */
