@@ -892,7 +892,7 @@
       <button id="connect" class="pri" data-t="connect" data-ic="port_usb_c"></button>
       <div class="links"><a class="dim" href="../installer/" data-t="installer"></a><button class="lang" id="lang"></button></div>
       <button id="install" class="pri" data-t="install" hidden></button>
-      <!--DL--><a class="dim" id="offline" href="sloop-editor.html" download="sloop-editor-1.0.html" data-t="offline"></a><!--/DL-->
+      <!--DL--><a class="dim" id="offline" href="sloop-editor.html" download="sloop-editor-1.1.html" data-t="offline"></a><!--/DL-->
     </div>
   </aside>
 
@@ -1257,7 +1257,8 @@ const LVX = {
   TP_STEP: [53, 17, 18, 19, 23, 24],                 /* INSERT TYPE, arp MODE RATE OCT HOLD ORD: switched, not glided */
   /* the master: FILT DUST DUCK, the drums' REV DLY, the delay (TIME is a list), the reverb, the chorus, TEXTURE, SWING */
   GP: [29, 27, 28, 26, 32, 4, 5, 6, 7, 8, 9, 10, 11, 37, 38, 39, 40, 41, 42, 43, 1,
-    50, 51, 54, 55, 56, 58, 59, 65],                   /* SPOOL: TAPE TOREV, ROOM LOW DIRT, AIR WIDTH GLUE */
+    50, 51, 54, 55, 56, 58, 59, 65,                    /* SPOOL: TAPE TOREV, ROOM LOW DIRT, AIR WIDTH GLUE */
+    72, 73, 74, 75, 76],                               /* SPOOL 1.1: the echo's EQ LO MID HI, WARBL AGE */
   GP_STEP: [4, 37, 41, 42, 43, 54],
   BPM: 0, E0: 63, NE: 8, NSCENE: 8, MORPH_BARS: [0, 1, 2, 4, 8, 16],
   /* a scene from the page's values: tracks [{level, mute, engine, preset, p: {id: v}, e: [8]}], g: {id: v}, bpm */
@@ -2957,7 +2958,7 @@ function makeMockDevice(opt = {}) {
     D("FILT", F.FILT, -64, 63, 0), D("STRUM", F.INT, -60, 60, 0), E("VLEAD", NONOFF, 0),
     /* SLOOP 2.6 (after Felucca 1.4 / 1.5): INSERT, ANALOG's filter TYPE, ENV SYNC, LFO 2 */
     E("INSRT", ["OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "SUB", "DRONE", "SMASH", "TAPE"], 0),
-    D("INS A", F.PCT, 0, 127, 64), D("INS B", F.PCT, 0, 127, 96), D("INS C", F.PCT, 0, 127, 96), D("MIX", F.PCT, 0, 127, 127),
+    D("INS A", F.PCT, 0, 127, 64), D("INS B", F.PCT, 0, 127, 96), D("INS C", F.PCT, 0, 127, 96), D("INMIX", F.PCT, 0, 127, 127),
     E("TYPE", ["LP", "BP", "HP"], 0), E("ESYNC", NONOFF, 0),
     E("SYNC", ["OFF", "4BAR", "2BAR", "1BAR", "1/2", "1/4", "1/8", "8T", "1/16", "16T", "1/32"], 0),
     E("TRIG", ["NOTE", "FREE"], 0), E("POL", ["BI", "UNI"], 0),
@@ -2986,14 +2987,17 @@ function makeMockDevice(opt = {}) {
     E("REMOTE", ["OFF", ...Array.from({ length: 16 }, (_, i) => String(i + 1))], 0),   /* GLO > MIDI 3 (2.7): the buttons */
     E("CLOCK", ["OFF", "OUT"], 0),                   /* GLO > MIDI 3 (2.7): MIDI clock, START / STOP out on USB */
     D("FADE", F.INT, 0, 15, 0),                      /* GLO > MASTER 2 (2.7.2): the punch-in FX fade (punch.c) */
-    /* SPOOL: FX > DUB, CHURCH, SPACE (space.c), GLO > DRUMS CLICK */
+    /* SPOOL: FX > ECHO, ROOM (space.c), GLO > TIME the click's LEVEL */
     D("TAPE", F.PCT, 0, 127, 0), D("TOREV", F.PCT, 0, 127, 0), E("THROW", ["ALL", "TRACK"], 0), E("MUTE", ["CUT", "DUB"], 0),
     E("ROOM", ["HALL", "CHRCH", "SPRNG"], 0), D("LOW", F.PCT, 0, 127, 0), D("DIRT", F.PCT, 0, 127, 0), D("MIC", F.PCT, 0, 127, 90),
-    D("AIR", F.PCT, 0, 127, 0), D("WIDTH", F.BIPCT, -64, 63, 0), D("CLICK", F.INT, 0, 31, 20),
+    D("AIR", F.PCT, 0, 127, 0), D("WIDTH", F.BIPCT, -64, 63, 0), D("LEVEL", F.INT, 0, 31, 20),
     /* GLO > FEEL, FX > SPACE GLUE MORPH, GLO > TUNING, SAVE > BOUNCE */
     ...[1, 2, 3].map((k) => D("LATE" + k, F.INT, -8, 7, 0)), D("HUMAN", F.PCT, 0, 127, 0), D("GLUE", F.PCT, 0, 127, 0),
     E("MORPH", ["OFF", "1BAR", "2BAR", "4BAR", "8BAR", "16BAR", "32BAR"], 0), E("TEMPR", ["EQUAL", "PURE", "LOOSE"], 0),
     E("SLOT", ["USR1", "USR2", "USR3", "USR4"], 0), E("BARS", ["1BAR", "2BAR", "4BAR", "8BAR"], 1), E("AS", ["BED", "LOOP", "CHOPS"], 0), E("BOUNC", NGO, 0),
+    /* SPOOL 1.1: FX > ECHO (space.c) */
+    D("EQ LO", F.BIPCT, -64, 63, 0), D("EQ MID", F.BIPCT, -64, 63, 0), D("EQ HI", F.BIPCT, -64, 63, 0),
+    D("WARBL", F.PCT, 0, 127, 0), D("AGE", F.PCT, 0, 127, 0), E("HEAR", ["BOTH", "DRY", "ECHO"], 0),
   ];
   /* the drum track's P_E0: its kit (drums.c DRUM_KIT_NAMES; 5 = 808, the power-on kit) */
   const KIT = E("KIT", ["ACOUSTIC", "DEEP", "TIGHT", "BRIGHT", "DUST", "808", "909", "606", "80S", "VINTAGE", "TRAP", "DRILL", "BOOMBAP", "LO-FI", "PHONK", "HOUSE", "D.HOUSE", "TECHNO", "MINIMAL", "ELECTRO", "DISCO", "GARAGE", "JUNGLE", "DUBSTEP", "DEMBOW", "AMAPIANO", "AFRO", "LATIN", "TRIBAL", "SYNTHWV", "CHIP", "ARCADE", "GLITCH", "INDUSTR", "HYPER", "AMBIENT", "JAZZ", "USR1", "USR2", "USR3", "USR4", "USR3+4", "SYN1", "SYN2", "SYN3", "SYN4"], 0);
@@ -3354,7 +3358,7 @@ function makeMockDevice(opt = {}) {
         b(0);
         break;
       case CMD.INFO:
-        s(opt.legacy ? "FELUCCA 0.4 BETA (MOCK)" : opt.v3 ? "FELUCCA 0.8 (MOCK)" : "FELUCCA SPOOL 1.0 (MOCK)"); b(ENG.length); b(P_COUNT); b(G_COUNT); b(NSTEP); b(P_E0);
+        s(opt.legacy ? "FELUCCA 0.4 BETA (MOCK)" : opt.v3 ? "FELUCCA 0.8 (MOCK)" : "FELUCCA SPOOL 1.1 (MOCK)"); b(ENG.length); b(P_COUNT); b(G_COUNT); b(NSTEP); b(P_E0);
         ENG.forEach((e) => s(e.name));
         if (!opt.legacy) b(NTRK);
         if (v5) b(mockProto);   /* v12: LIVE (2.7), v11: your theme (2.7) */   /* v10: SYN kits (v9: FM6 patches, v8: fill conditions, v7: nudges and locks, v6: backup) */
@@ -5936,10 +5940,10 @@ const stepEdit = new Map(); /* index -> time of the last edit */
 
 /* parameter ids (firmware/src/core.h); used only when P_COUNT / G_COUNT match */
 /* pcount 71 / pe0 63: 2.6's INSERT, filter TYPE, ENV SYNC, LFO 2 (P_ITYPE 53 .. P_LPOL 62, after Felucca 1.4 / 1.5) */
-const EXPECT = { pcount: [61, 71], gcount: [32, 33, 45, 46, 47, 48, 49, 50, 72], pe0: [53, 63] };   /* gcount 33: 2.5's drum DLY (G_DRDLY); 45: 2.6's GLO > MIDI, TEXTURE, BEND; 46: 2.7's FX CH; 47: DR MAP; 48: REMOTE; 49: CLK OUT; 50: 2.7.2's FX FADE; 61: SPOOL's DUB, CHURCH, SPACE, CLICK */
+const EXPECT = { pcount: [61, 71], gcount: [32, 33, 45, 46, 47, 48, 49, 50, 72, 78], pe0: [53, 63] };   /* gcount 33: 2.5's drum DLY (G_DRDLY); 45: 2.6's GLO > MIDI, TEXTURE, BEND; 46: 2.7's FX CH; 47: DR MAP; 48: REMOTE; 49: CLK OUT; 50: 2.7.2's FX FADE; 61: SPOOL's DUB, CHURCH, SPACE, CLICK */
 const P = { LEVEL: 0, SLEN: 29, CHORD: 49 };
 const LAYOUT = (pe0, gcount = 0) => {
-  const spool = gcount >= 61;
+  const spool = gcount >= 61, v11 = gcount >= 78;    /* (78: SPOOL 1.1's echo EQ, WARBL, AGE, HEAR) */
   const v251 = pe0 >= 63;                         /* (2.6: the pages the device has for the new parameters) */
   const opt = (yes, ...pages) => (yes ? pages : []);
   return [
@@ -5949,15 +5953,15 @@ const LAYOUT = (pe0, gcount = 0) => {
       ...opt(v251, ["FILTER", 0, [58], 0])] },     /* (4th: the engine it is shown with: ANALOG's filter TYPE) */
     { t: "VOICE", pages: [["LEVEL", 0, [0]], ["VOICE", 0, [37, 38, 41, 42]], ["VOICE 2", 0, [43, 44, 39, 40]]] },
     { t: "FX", pages: [["FX", 0, [33, 34, 35, 36]], ["FILTER", 0, [50]], ["SLICER", 0, [45, 46, 47, 48]],
-      ...opt(v251, ["INSERT", 0, [53, 54, 55, 56]], ["INSERT 2", 0, [57]]), ["DLY", 1, [4, 5, 6, 7]], ...opt(spool, ["DUB", 1, [50, 51, 52, 53]]),
+      ...opt(v251, ["INSERT", 0, [53, 54, 55, 56]], ["INSERT 2", 0, [57]]), ["DLY", 1, [4, 5, 6, 7]], ...opt(v11, ["TAPE", 1, [50, 75, 76]], ["ECHO EQ", 1, [72, 73, 74, 77]]), ...opt(spool, ["DUB", 1, v11 ? [51, 52, 53] : [50, 51, 52, 53]]),
       ["REV/CHO", 1, [8, 9, 10, 11]], ...opt(spool, ["CHURCH", 1, [54, 55, 56, 57]], ["SPACE", 1, [58, 59, 65, 66]])] },
     { t: "SEL", pages: [["SEL", 0, [25, 26, 27, 49]], ["SEL 2", 0, [28, 51, 52]]] },
     { t: "ARP", pages: [["ARP", 0, [17, 18, 19, 20]], ["ARP 2", 0, [21, 22, 23, 24]]] },
     { t: "SEQ PATTERN", tab: "seqgroups", pages: [["PATTERN", 0, [29, 30, 31, 32]]] },
-    { t: "GLOBAL", tab: "setgroups", pages: [["GLOBAL", 1, [0, 1, 2, 3]]] },
+    { t: "GLOBAL", tab: "setgroups", pages: [["GLOBAL", 1, v11 ? [0, 1, 2, 60, 3] : [0, 1, 2, 3]]] },
     ...opt(spool, { t: "FEEL", tab: "setgroups", pages: [["FEEL", 1, [61, 62, 63, 64]], ["TUNING", 1, [67]]] }),   /* LATE1..3 HUMAN, TEMPR */
     { t: "MASTER", tab: "setgroups", pages: [["MASTER", 1, [27, 28, 29, 30]]] },
-    { t: "DRUMS", tab: "setgroups", pages: [["DRUMS", 1, spool ? [60, 25, 26, 32] : [24, 25, 26, 32]]] },
+    { t: "DRUMS", tab: "setgroups", pages: [["DRUMS", 1, v11 ? [25, 26, 32] : spool ? [60, 25, 26, 32] : [24, 25, 26, 32]]] },
     ...opt(v251, { t: "MIDI", tab: "setgroups", pages: [["MIDI", 1, [33, 34, 35, 24]], ["MIDI 2", 1, [14, 36, 12, 44]], ["MIDI 3", 1, [45, 46, 47, 48]]] }),   /* CH1 CH2 CH3 CH4 (drums);
                                                      * IN OTHER OUT BEND (settings of the FM-1; IN and OUT: the FM-1 only, G_SKIP) */
     ...opt(v251, { t: "TEXTURE", tab: "setgroups", pages: [["TEXTURE", 1, [37, 38, 39, 40]], ["TEXTURE 2", 1, [41, 42, 43]]] }),   /* the bed */

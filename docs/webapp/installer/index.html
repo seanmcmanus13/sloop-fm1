@@ -141,7 +141,7 @@
     </dl>
   </details>
   <details><summary data-t="offline"></summary>
-    <p style="margin-top: 12px"><a href="../editor/sloop-editor.html" download="sloop-editor-1.0.html" data-t="edOffline"></a></p>
+    <p style="margin-top: 12px"><a href="../editor/sloop-editor.html" download="sloop-editor-1.1.html" data-t="edOffline"></a></p>
     <p><button id="app" class="ed" hidden data-t="appInstall"></button></p>
   </details>
   <hr>
@@ -482,7 +482,7 @@ const TEXT = {
     tile1: "音色（12 エンジン）＋自分のサンプル", tile2: "ドラムキット＋自作キット",
     tile3: "パンチイン FX：FX を押しながら鍵盤", tile4: "曲を組み立てるセクション",
     risk: "インストールは自己責任で",
-    risk1: "SPOOL は非公式の実験的なファームウェアです。実機の FM-1 にインストールして動作を確認していますが、今のところ 1 台だけです。",
+    risk1: "SPOOL は非公式の実験的なファームウェアです。バージョン 1.0 は実機の FM-1 1 台で動作を確認しています。1.1 は新しく、コンピューター上のテストには合格していますが、実機ではまだ確認されていません。",
     risk2: "インストールすると、FM-1 が動かなくなる、保存した内容が消える、保証に影響するおそれがあります。無保証で、サポートや修理の約束もありません。SPOOL、SLOOP、Felucca の制作に関わった者は、いかなる損害や損失にも責任を負いません。",
     risk3: "SPOOL をインストールする場合、FM-1、データ、接続した機器に起きることのすべてについて、あなた自身が全責任を負うものとします。",
     s3b: "「インストール」を押すと、リスクと全責任を受け入れたことになります。",
@@ -541,7 +541,7 @@ const TEXT = {
     tile1: "sounds on 12 engines, plus your samples", tile2: "drum kits, plus your own",
     tile3: "punch-in effects: hold FX + a key", tile4: "sections to build a song from",
     risk: "Install at your own risk",
-    risk1: "SPOOL is unofficial, experimental firmware. It has been installed on a real FM-1 and works there, but so far on one unit only.",
+    risk1: "SPOOL is unofficial, experimental firmware. Version 1.0 has been installed on one real FM-1 and works there. Version 1.1 is new: it has passed its tests on computers, but nobody has confirmed it on an FM-1 yet.",
     risk2: "Installing it could stop your FM-1 from working, erase what is saved on it or affect its warranty. It comes with no warranty and no promise of help or repair. Nobody who worked on SPOOL, SLOOP or Felucca is liable for any damage or loss.",
     risk3: "If you install SPOOL, you accept full responsibility for whatever happens to your FM-1, your data and anything connected to it.",
     s3b: "By pressing Install, you accept the risk and full responsibility.",
@@ -627,7 +627,7 @@ const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textCont
 const say = (txt) => { lastKey = null; $("status").textContent = txt; };
 const log = (t) => { $("log").textContent += t + "\n"; };
 let image = null;
-const meta = {"version": "1.0", "product": "FM-1_900", "pkg": "../../firmware/spool-1.0.fwsc", "sha256": "900f27792470baacc9c7169a6c9b898f09225fb10c3f0ea0630f8b7f7bccb9b7"};
+const meta = {"version": "1.1", "product": "FM-1_900", "pkg": "../../firmware/spool-1.1.fwsc", "sha256": "90c9d110c190a102b24d6b4c3f69264bc3dbcc5e831659181a85de13a2dee21a"};
 
 let writing = false;
 const lockAll = (on) => {
